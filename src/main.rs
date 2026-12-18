@@ -30,16 +30,20 @@ fn run_async<F: std::future::Future<Output = Result<()>>>(fut: F) -> Result<()> 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version" || a == "-V") {
-        println!("ctdozlite v{}", env!("CARGO_PKG_VERSION"));
+        println!("Rusla v{}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
     if args.iter().any(|a| a == "--check-update") {
         return run_async(async {
             match gui::check_github_release_cli().await {
-                Ok(info) => {
+                Ok(None) => {
+                    println!("{} {}", updater::NO_RELEASE, updater::RELEASES_URL);
+                    Ok(())
+                }
+                Ok(Some(info)) => {
                     if info.has_update {
                         println!(
-                            "🚀 Có bản cập nhật mới v{} trên GitHub (hiện tại: v{})",
+                            "🚀 Đã có Rusla v{} trên GitHub (hiện tại: v{})",
                             info.latest_version, info.current_version
                         );
                         println!("   Tiêu đề: {}", info.release_title);
@@ -219,7 +223,13 @@ fn main() -> Result<()> {
     // session of a GUI that is running on the same data folder.
     if launches_gui || force_logout {
         let here = std::path::Path::new(".");
-        match single_instance::acquire(here) {
+        let acquired = if std::env::var_os(updater::RESTART_ENV).is_some() {
+            std::env::remove_var(updater::RESTART_ENV);
+            single_instance::acquire_after_update(here)
+        } else {
+            single_instance::acquire(here)
+        };
+        match acquired {
             // A probe-only launch drops the guard at once, releasing the lock.
             Ok(single_instance::Acquired::Primary(guard)) => {
                 if launches_gui {
@@ -227,14 +237,14 @@ fn main() -> Result<()> {
                 }
             }
             Ok(single_instance::Acquired::AlreadyRunning) if !launches_gui => {
-                eprintln!("ctdozlite đang chạy: hãy thoát ứng dụng trước khi đăng xuất.");
+                eprintln!("Rusla đang chạy: hãy thoát ứng dụng trước khi đăng xuất.");
                 return Ok(());
             }
             Ok(single_instance::Acquired::AlreadyRunning) => {
                 // This process exits right away, so the in-memory log would lose it.
                 match single_instance::notify_running(here) {
-                    Ok(()) => println!("ℹ️ ctdozlite đang chạy, đã mở lại cửa sổ hiện có."),
-                    Err(err) => eprintln!("ctdozlite: không gọi được cửa sổ đang chạy: {err}"),
+                    Ok(()) => println!("ℹ️ Rusla đang chạy, đã mở lại cửa sổ hiện có."),
+                    Err(err) => eprintln!("Rusla: không gọi được cửa sổ đang chạy: {err}"),
                 }
                 return Ok(());
             }
@@ -358,7 +368,7 @@ fn main() -> Result<()> {
     }
 
     if launch_gui {
-        println!("🚀 Đang khởi chạy giao diện đồ họa ctdozlite (egui)…");
+        println!("Đang khởi chạy {}…", gui::APP_NAME);
         #[cfg(target_os = "windows")]
         if dev_mode {
             #[link(name = "kernel32")]
@@ -372,9 +382,9 @@ fn main() -> Result<()> {
         let mut viewport = eframe::egui::ViewportBuilder::default()
             .with_app_id("ctdozlite")
             .with_decorations(false)
-            .with_inner_size([1020.0, 700.0])
+            .with_inner_size([1120.0, 740.0])
             .with_min_inner_size([480.0, 360.0])
-            .with_title("ctdozlite");
+            .with_title(gui::APP_NAME);
         if let Some(icon) = gui::load_app_icon() {
             viewport = viewport.with_icon(std::sync::Arc::new(icon));
         }
@@ -393,7 +403,7 @@ fn main() -> Result<()> {
         // Borrowed, not moved: the guard (and its lock) must outlive the creator closure.
         let show_target = instance_guard.as_mut();
         let res = eframe::run_native(
-            "ctdozlite",
+            gui::APP_NAME,
             native_options,
             Box::new(move |cc| {
                 if let Some(guard) = show_target {
@@ -425,7 +435,7 @@ fn main() -> Result<()> {
                     if zalo_rust::startup_diagnostics::is_opengl_startup_error(&raw) {
                         let _ = writeln!(
                             f,
-                            "[{ts}] EFRAME_EXIT_ERR: {raw} | HINT: OpenGL 2.0+ required; update GPU driver, place x64 Mesa3D opengl32.dll next to ctdozlite.exe, or run ctdozlite --tui"
+                            "[{ts}] EFRAME_EXIT_ERR: {raw} | HINT: OpenGL 2.0+ required; update GPU driver, place x64 Mesa3D opengl32.dll next to Rusla.exe, or start with --tui"
                         );
                     } else {
                         let _ = writeln!(f, "[{ts}] EFRAME_EXIT_ERR: {raw}");
@@ -434,7 +444,7 @@ fn main() -> Result<()> {
             }
             eprintln!("{formatted}");
             #[cfg(target_os = "windows")]
-            show_win32_error_box("ctdozlite — Lỗi khởi chạy GUI", &formatted);
+            show_win32_error_box("Rusla — Lỗi khởi chạy GUI", &formatted);
             anyhow::anyhow!("{formatted}")
         });
         if res.is_ok() {

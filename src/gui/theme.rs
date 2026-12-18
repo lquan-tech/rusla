@@ -1,7 +1,7 @@
 use super::*;
 
 // ---------------------------------------------------------------------------
-// Semantic Design System Tokens (UI/UX Pro Max — Minimalism & Swiss Style)
+// Rusla surfaces: rail, conversation list, message stream and floating controls.
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy)]
@@ -74,59 +74,58 @@ impl ThemePalette {
     }
 
     pub(super) fn dark() -> Self {
-        // Atom One Dark + WCAG 2.1 AA compliant contrast tokens (>= 4.5:1)
+        let canvas = Color32::from_rgb(43, 45, 54);
         Self {
             is_dark: true,
-            bg_app: Color32::from_rgb(34, 38, 43),          // #22262B
-            bg_sidebar: Color32::from_rgb(34, 38, 43),      // #22262B
-            bg_chat_canvas: Color32::from_rgb(29, 32, 37),  // #1D2025
-            bg_elevated: Color32::from_rgb(40, 45, 51),     // #282D33
-            bg_hover: Color32::from_rgb(46, 51, 58),        // #2E333A
-            bg_selected: Color32::from_rgb(31, 52, 77),     // #1F344D
-            bg_input: Color32::from_rgb(26, 29, 34),        // #1A1D22 (darker than bg_elevated)
-            bg_input_track: Color32::from_rgb(31, 35, 41),  // #1F2329 segmented track
-            border: Color32::from_rgb(55, 61, 69),          // #373D45
-            text_primary: Color32::from_rgb(230, 233, 238), // #E6E9EE
-            text_secondary: Color32::from_rgb(170, 178, 190), // #AAB2BE
-            text_muted: Color32::from_rgb(142, 150, 164),   // #8E96A4 (4.66-5.48:1)
-            primary: Color32::from_rgb(37, 99, 235),        // #2563EB (5.17:1 with white)
-            primary_hover: Color32::from_rgb(96, 165, 250), // #60A5FA (4.99-5.51:1 on dark)
-            accent_online: Color32::from_rgb(74, 222, 128), // #4ADE80 (7.96-9.37:1 on dark)
-            danger: Color32::from_rgb(220, 38, 38),         // #DC2626 (4.83:1 with white)
-            danger_text: Color32::from_rgb(248, 113, 113),  // #F87171 (5.02-5.91:1 on dark)
+            bg_app: Color32::from_rgb(25, 26, 33),
+            bg_sidebar: Color32::from_rgb(35, 36, 44),
+            bg_chat_canvas: canvas,
+            bg_elevated: Color32::from_rgb(49, 51, 62),
+            bg_hover: Color32::from_rgb(54, 56, 68),
+            bg_selected: Color32::from_rgb(64, 66, 82),
+            bg_input: Color32::from_rgb(28, 29, 37),
+            bg_input_track: Color32::from_rgb(36, 37, 47),
+            border: Color32::from_rgb(65, 67, 80),
+            text_primary: Color32::from_rgb(247, 247, 252),
+            text_secondary: Color32::from_rgb(201, 203, 218),
+            text_muted: Color32::from_rgb(171, 175, 194),
+            primary: Color32::from_rgb(88, 101, 242),
+            primary_hover: Color32::from_rgb(178, 184, 255),
+            accent_online: Color32::from_rgb(61, 209, 151),
+            danger: Color32::from_rgb(211, 46, 68),
+            danger_text: Color32::from_rgb(255, 134, 148),
             warning: Color32::from_rgb(251, 191, 36),       // #FBBF24 (8.31-9.79:1 on dark)
             reaction_star: Color32::from_rgb(251, 191, 36), // #FBBF24
-            code_bg: Color32::from_rgb(22, 25, 29),         // #16191D
-            link_text: Color32::from_rgb(96, 165, 250),     // #60A5FA
+            code_bg: Color32::from_rgb(29, 30, 39),
+            link_text: Color32::from_rgb(108, 203, 255),
             primary_fg: Color32::WHITE,
-            bubble_out_bg: Color32::from_rgb(31, 52, 77),     // #1F344D
-            bubble_out_text: Color32::from_rgb(235, 240, 246), // #EBF0F6
-            bubble_out_meta: Color32::from_rgb(157, 178, 204), // #9DB2CC (5.84:1)
-            bubble_in_bg: Color32::from_rgb(40, 45, 51),      // #282D33
-            bubble_in_border: Color32::from_rgb(55, 61, 69),  // #373D45
-            bubble_in_text: Color32::from_rgb(230, 233, 238), // #E6E9EE
-            bubble_in_meta: Color32::from_rgb(150, 159, 174), // #969FAE (5.20:1)
+            bubble_out_bg: canvas,
+            bubble_out_text: Color32::from_rgb(234, 235, 245),
+            bubble_out_meta: Color32::from_rgb(178, 184, 209),
+            bubble_in_bg: canvas,
+            bubble_in_border: Color32::TRANSPARENT,
+            bubble_in_text: Color32::from_rgb(230, 231, 241),
+            bubble_in_meta: Color32::from_rgb(171, 175, 194),
         }
     }
 
     pub(super) fn light() -> Self {
-        // Zalo PC Light + layered surface depth + WCAG 2.1 AA contrast (>= 4.5:1)
         Self {
             is_dark: false,
-            bg_app: Color32::from_rgb(248, 250, 252),         // #F8FAFC
-            bg_sidebar: Color32::from_rgb(248, 250, 252),     // #F8FAFC
-            bg_chat_canvas: Color32::from_rgb(235, 240, 247), // #EBF0F7
+            bg_app: Color32::from_rgb(228, 230, 241),
+            bg_sidebar: Color32::from_rgb(243, 244, 250),
+            bg_chat_canvas: Color32::WHITE,
             bg_elevated: Color32::WHITE,                      // #FFFFFF
-            bg_hover: Color32::from_rgb(237, 242, 247),       // #EDF2F7
-            bg_selected: Color32::from_rgb(229, 241, 255),    // #E5F1FF
+            bg_hover: Color32::from_rgb(232, 234, 245),
+            bg_selected: Color32::from_rgb(219, 222, 255),
             bg_input: Color32::WHITE,                         // #FFFFFF
             bg_input_track: Color32::from_rgb(230, 236, 245), // #E6ECF5 segmented track
             border: Color32::from_rgb(203, 213, 225),         // #CBD5E1
             text_primary: Color32::from_rgb(15, 23, 42),      // #0F172A
             text_secondary: Color32::from_rgb(71, 85, 105),   // #475569
             text_muted: Color32::from_rgb(92, 100, 112),      // #5C6470 (5.22-5.98:1)
-            primary: Color32::from_rgb(0, 104, 255),          // #0068FF (4.75:1 with white)
-            primary_hover: Color32::from_rgb(0, 85, 212),     // #0055D4 (5.65:1 on #E5F1FF)
+            primary: Color32::from_rgb(80, 88, 218),
+            primary_hover: Color32::from_rgb(61, 66, 179),
             accent_online: Color32::from_rgb(4, 120, 87),     // #047857 (4.79-5.48:1)
             danger: Color32::from_rgb(195, 24, 24),           // #C31818 (5.30-6.06:1)
             danger_text: Color32::from_rgb(195, 24, 24),      // #C31818
@@ -135,11 +134,11 @@ impl ThemePalette {
             code_bg: Color32::from_rgb(241, 245, 249),        // #F1F5F9
             link_text: Color32::from_rgb(0, 85, 212),         // #0055D4
             primary_fg: Color32::WHITE,
-            bubble_out_bg: Color32::from_rgb(229, 239, 255),  // #E5EFFF
+            bubble_out_bg: Color32::WHITE,
             bubble_out_text: Color32::from_rgb(15, 23, 42),   // #0F172A
             bubble_out_meta: Color32::from_rgb(67, 88, 117),  // #435875 (6.27:1)
             bubble_in_bg: Color32::WHITE,                     // #FFFFFF
-            bubble_in_border: Color32::from_rgb(216, 224, 236), // #D8E0EC
+            bubble_in_border: Color32::TRANSPARENT,
             bubble_in_text: Color32::from_rgb(15, 23, 42),    // #0F172A
             bubble_in_meta: Color32::from_rgb(92, 100, 112),  // #5C6470 (5.98:1)
         }
@@ -170,8 +169,8 @@ impl ThemePalette {
         visuals.faint_bg_color = self.bg_hover;
         visuals.override_text_color = Some(self.text_primary);
         visuals.widgets.noninteractive.weak_bg_fill = self.bg_app;
-        visuals.selection.bg_fill = self.bg_selected;
-        visuals.selection.stroke = Stroke::new(1.5_f32, self.primary);
+        visuals.selection.bg_fill = self.primary.gamma_multiply(0.42);
+        visuals.selection.stroke = Stroke::new(1.5_f32, self.primary_hover);
 
         let r = Rounding::same(8.0);
         visuals.widgets.noninteractive.bg_fill = self.bg_app;
@@ -331,7 +330,7 @@ impl ThemePalette {
             })
         };
         let doc = serde_json::json!({
-            "_comment": "ctdozlite custom theme file (#7). Edit hex colors (#RRGGBB) under dark/light and reload in Settings.",
+            "_comment": "Rusla · Sửa mã màu #RRGGBB trong dark/light, sau đó tải lại trong Cài đặt.",
             "dark": to_map(&d),
             "light": to_map(&l),
         });
@@ -526,14 +525,14 @@ pub(super) fn format_hex_color(c: Color32) -> String {
 
 pub(super) fn avatar_color_for(name: &str, is_group: bool) -> Color32 {
     const PALETTE: &[Color32] = &[
-        Color32::from_rgb(64, 120, 192), // Atom Blue (#4078C0)
-        Color32::from_rgb(56, 148, 160), // Atom Cyan (#3894A0)
-        Color32::from_rgb(152, 88, 178), // Atom Purple (#9858B2)
-        Color32::from_rgb(190, 80, 70),  // Atom Red (#BE5046)
-        Color32::from_rgb(184, 118, 62), // Atom Orange (#B8763E)
-        Color32::from_rgb(98, 148, 72),  // Atom Green (#629448)
-        Color32::from_rgb(82, 116, 196), // Atom Indigo
-        Color32::from_rgb(72, 138, 182), // Atom Cerulean
+        Color32::from_rgb(88, 101, 242),
+        Color32::from_rgb(0, 125, 124),
+        Color32::from_rgb(147, 80, 206),
+        Color32::from_rgb(203, 65, 108),
+        Color32::from_rgb(184, 88, 42),
+        Color32::from_rgb(21, 129, 86),
+        Color32::from_rgb(104, 77, 216),
+        Color32::from_rgb(47, 111, 185),
     ];
     let mut hash: usize = if is_group { 3 } else { 0 };
     for b in name.bytes() {
@@ -1244,24 +1243,45 @@ pub(super) const APP_ICON_SVG: &[u8] = include_bytes!("../assets/app_icon.svg");
 /// Rasterize the embedded SVG application logo into a straight (unpremultiplied) RGBA buffer
 /// of `size x size` pixels with transparent corners preserved.
 pub(super) fn render_app_logo_rgba(size: u32) -> Option<Vec<u8>> {
-    if size == 0 {
-        return None;
-    }
+    render_svg_rgba(APP_ICON_SVG, size, size)
+}
+
+fn render_svg_rgba(svg: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     let opt = resvg::usvg::Options::default();
     let resolvers = resvg::usvg::Resolvers::default();
-    let tree = resvg::usvg::Tree::from_data(APP_ICON_SVG, &opt, &resolvers).ok()?;
+    let tree = resvg::usvg::Tree::from_data(svg, &opt, &resolvers).ok()?;
     let src = tree.size();
-    let sx = size as f32 / src.width().max(1.0);
-    let sy = size as f32 / src.height().max(1.0);
-    let mut pixmap = resvg::tiny_skia::Pixmap::new(size, size)?;
+    let sx = width as f32 / src.width().max(1.0);
+    let sy = height as f32 / src.height().max(1.0);
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)?;
     let transform = resvg::tiny_skia::Transform::from_scale(sx, sy);
     resvg::render(&tree, transform, &mut pixmap.as_mut());
-    let mut rgba = Vec::with_capacity((size as usize) * (size as usize) * 4);
+    let mut rgba = Vec::with_capacity(pixmap.data().len());
     for px in pixmap.pixels() {
         let c = px.demultiply();
         rgba.extend_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
     }
     Some(rgba)
+}
+
+/// Only keep the large background texture resident while signing in.
+pub(super) struct LoginArt {
+    pub(super) sky: Option<TextureHandle>,
+    pub(super) mascot: Option<TextureHandle>,
+}
+
+impl LoginArt {
+    pub(super) fn load(ctx: &egui::Context) -> Self {
+        let load = |name: &str, svg: &[u8], w: u32, h: u32| {
+            let rgba = render_svg_rgba(svg, w, h)?;
+            let image = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
+            Some(ctx.load_texture(name, image, TextureOptions::LINEAR))
+        };
+        Self {
+            sky: load("rusla_sky", include_bytes!("../assets/rusla_sky.svg"), 1600, 960),
+            mascot: load("rusla_cat", include_bytes!("../assets/rusla_cat.svg"), 720, 360),
+        }
+    }
 }
 
 /// Rasterize the embedded SVG application icon to a 256x256 RGBA bitmap for the OS window/taskbar (`ViewportBuilder::with_icon`).
@@ -1424,7 +1444,7 @@ pub(super) fn load_app_logo_texture(ctx: &egui::Context) -> Option<TextureHandle
     let rgba = render_app_logo_rgba(size)?;
     let color_img =
         egui::ColorImage::from_rgba_unmultiplied([size as usize, size as usize], &rgba);
-    Some(ctx.load_texture("zalo_app_logo", color_img, TextureOptions::LINEAR))
+    Some(ctx.load_texture("rusla_logo", color_img, TextureOptions::LINEAR))
 }
 
 pub(super) fn load_default_emoji_textures(ctx: &egui::Context) -> HashMap<String, TextureHandle> {

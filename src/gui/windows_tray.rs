@@ -228,7 +228,7 @@ impl Tray {
         add_data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         add_data.hIcon = self.icon;
         add_data.uCallbackMessage = TRAY_MESSAGE;
-        add_data.szTip = wide_text("ctdozlite");
+        add_data.szTip = wide_text(super::APP_NAME);
         // SAFETY: The callback window is live, and structs are initialized for Shell_NotifyIconW.
         unsafe {
             if Shell_NotifyIconW(NIM_ADD, &add_data) == 0 {
@@ -241,7 +241,7 @@ impl Tray {
             }
             let mut tip_data = icon_data(self.hwnd);
             tip_data.uFlags = NIF_TIP | NIF_SHOWTIP;
-            tip_data.szTip = wide_text("ctdozlite");
+            tip_data.szTip = wide_text(super::APP_NAME);
             let _ = Shell_NotifyIconW(NIM_MODIFY, &tip_data);
             true
         }
@@ -257,7 +257,7 @@ impl Tray {
         let mut data = icon_data(self.hwnd);
         data.uFlags = NIF_INFO;
         let effective_title = if title.trim().is_empty() {
-            "ctdozlite"
+            super::APP_NAME
         } else {
             title
         };
@@ -371,7 +371,7 @@ fn tray_menu(hwnd: HWND, anchor: WPARAM) -> Option<Action> {
         if menu.is_null() {
             return None;
         }
-        let result = if AppendMenuW(menu, MF_STRING, OPEN_COMMAND as usize, w!("Mở ctdozlite")) != 0
+        let result = if AppendMenuW(menu, MF_STRING, OPEN_COMMAND as usize, w!("Mở Rusla")) != 0
             && AppendMenuW(
                 menu,
                 MF_STRING,

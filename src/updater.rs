@@ -7,6 +7,28 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+pub const RELEASES_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
+pub const NO_RELEASE: &str = "Chưa có bản phát hành Rusla phù hợp trên kênh này.";
+pub const RESTART_ENV: &str = "RUSLA_UPDATE_RESTART";
+
+pub fn release_repo() -> &'static str {
+    env!("CARGO_PKG_REPOSITORY").trim_start_matches("https://github.com/")
+}
+
+/// Stable uses GitHub's latest release; beta also considers prereleases.
+pub fn release_endpoints(include_beta: bool) -> [String; 3] {
+    let api = format!("https://api.github.com/repos/{}/releases", release_repo());
+    let mut endpoints = [
+        format!("{api}/latest"),
+        format!("{api}?per_page=30"),
+        format!("{RELEASES_URL}/latest/download/latest.json"),
+    ];
+    if include_beta {
+        endpoints.swap(0, 1);
+    }
+    endpoints
+}
+
 /// Resource limits for one release asset.
 #[derive(Clone, Copy)]
 pub struct DownloadLimits {
@@ -460,7 +482,9 @@ pub fn is_newer_semver(remote: &str, current: &str) -> bool {
     fn parse_semver<'a>(s: &'a str) -> (u64, u64, u64, bool, Vec<PreIdent<'a>>) {
         let trimmed = s.trim().trim_start_matches(['v', 'V']);
         let no_build = trimmed.split('+').next().unwrap_or(trimmed);
-        let (core, pre_raw) = no_build.split_once('-').map_or((no_build, ""), |(c, r)| (c, r));
+        let (core, pre_raw) = no_build
+            .split_once('-')
+            .map_or((no_build, ""), |(c, r)| (c, r));
         let is_stable = pre_raw.is_empty();
         let mut parts = core.split('.').filter_map(|p| p.trim().parse::<u64>().ok());
         let pre: Vec<PreIdent<'a>> = if is_stable {
@@ -528,7 +552,9 @@ pub fn select_platform_asset_score(name: &str, target_os: &str, target_arch: &st
             if n_low.contains("macos") || n_low.contains("darwin") || n_low.contains("linux") {
                 return 0;
             }
-            let base = if n_low.ends_with(".exe") && n_low.contains("portable") {
+            let base = if n_low == "rusla.exe" {
+                120
+            } else if n_low.ends_with(".exe") && n_low.contains("portable") {
                 100
             } else if n_low.ends_with(".exe")
                 && (n_low.contains("setup") || n_low.contains("installer"))
@@ -605,14 +631,19 @@ pub fn parse_sha256sums_for_asset(sha256sums_text: &str, asset_name: &str) -> Op
             continue;
         }
         // Support BSD-style `SHA256 (filename) = <hash>`
-        if let Some(rest) = line.strip_prefix("SHA256 (").or_else(|| line.strip_prefix("sha256 ("))
+        if let Some(rest) = line
+            .strip_prefix("SHA256 (")
+            .or_else(|| line.strip_prefix("sha256 ("))
         {
             if let Some((fname, hash_part)) = rest.split_once(") =") {
                 let clean_fname = fname
                     .trim()
                     .trim_start_matches('*')
                     .trim_start_matches("./");
-                let base_fname = clean_fname.rsplit(['/', '\\']).next().unwrap_or(clean_fname);
+                let base_fname = clean_fname
+                    .rsplit(['/', '\\'])
+                    .next()
+                    .unwrap_or(clean_fname);
                 let hash = hash_part
                     .trim()
                     .strip_prefix("sha256:")
@@ -626,14 +657,19 @@ pub fn parse_sha256sums_for_asset(sha256sums_text: &str, asset_name: &str) -> Op
             }
         }
         let mut parts = line.split_whitespace();
-        let Some(raw_hash) = parts.next() else { continue };
+        let Some(raw_hash) = parts.next() else {
+            continue;
+        };
         let Some(fname) = parts.next() else { continue };
         let hash = raw_hash.strip_prefix("sha256:").unwrap_or(raw_hash);
         let clean_fname = fname
             .trim_matches(['`', '"', '\''])
             .trim_start_matches('*')
             .trim_start_matches("./");
-        let base_fname = clean_fname.rsplit(['/', '\\']).next().unwrap_or(clean_fname);
+        let base_fname = clean_fname
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(clean_fname);
         if (clean_fname == asset_name || base_fname == asset_name)
             && hash.len() == 64
             && hash.bytes().all(|b| b.is_ascii_hexdigit())
@@ -702,13 +738,35 @@ pub fn parse_github_release_value(
         .and_then(|v| v.as_bool())
         .unwrap_or(false)
         || latest_ver.contains('-');
-    let has_update = (include_beta || !is_prerelease) && is_newer_semver(&latest_ver, current_ver);
+    let tag = rel
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .map_or_else(|| format!("v{latest_ver}"), str::to_owned);
+    let repo = format!("https://github.com/{repo_slug}");
+    let html_url = format!("{repo}/releases/tag/{tag}");
+    let valid_release = !rel.get("draft").and_then(|v| v.as_bool()).unwrap_or(false)
+        && latest_ver.starts_with(|c: char| c.is_ascii_digit())
+        && tag
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b))
+        && rel
+            .get("repository")
+            .and_then(|v| v.as_str())
+            .is_none_or(|url| url == repo)
+        && ["html_url", "release_url"].iter().all(|key| {
+            rel.get(key)
+                .and_then(|v| v.as_str())
+                .is_none_or(|url| url == html_url)
+        });
+    let has_update = valid_release
+        && (include_beta || !is_prerelease)
+        && is_newer_semver(&latest_ver, current_ver);
     let release_title = rel
         .get("name")
         .and_then(|v| v.as_str())
         .filter(|s| !s.trim().is_empty())
         .map(str::to_string)
-        .unwrap_or_else(|| format!("ctdozlite v{latest_ver}"));
+        .unwrap_or_else(|| format!("Rusla v{latest_ver}"));
 
     let release_notes = rel
         .get("body")
@@ -717,14 +775,6 @@ pub fn parse_github_release_value(
         .unwrap_or("")
         .trim()
         .to_string();
-
-    let html_url = rel
-        .get("html_url")
-        .or_else(|| rel.get("release_url"))
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("https://github.com/{repo_slug}/releases/tag/v{latest_ver}"));
 
     let published_at = rel
         .get("published_at")
@@ -742,21 +792,37 @@ pub fn parse_github_release_value(
     let mut best_score: i32 = 0;
     let mut sha256sums_url: Option<String> = None;
 
-    if let Some(assets) = rel.get("assets").and_then(|v| v.as_array()) {
+    let download_base = format!("{repo}/releases/download/{tag}");
+    if let Some(assets) = rel
+        .get("assets")
+        .and_then(|v| v.as_array())
+        .filter(|_| valid_release)
+    {
         for a in assets {
             let name = a.get("name").and_then(|v| v.as_str()).unwrap_or("");
             let dl = a
                 .get("browser_download_url")
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
-            let sz = a.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
-            if name.eq_ignore_ascii_case("SHA256SUMS.txt") && !dl.is_empty() {
+            if validate_asset_name(name).is_err()
+                || !name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b".-_+".contains(&b))
+                || dl != format!("{download_base}/{name}")
+            {
+                continue;
+            }
+            if name.eq_ignore_ascii_case("SHA256SUMS.txt") {
                 sha256sums_url = Some(dl.to_string());
                 continue;
             }
-            if name.is_empty() || dl.is_empty() {
+            if target_os == "windows"
+                && !name.eq_ignore_ascii_case("Rusla.exe")
+                && !(name.starts_with("Rusla-") && name.ends_with(".exe"))
+            {
                 continue;
             }
+            let sz = a.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
             let score = select_platform_asset_score(name, target_os, target_arch);
             if score > best_score {
                 best_score = score;
@@ -777,9 +843,9 @@ pub fn parse_github_release_value(
         }
     }
 
-    if best_url.is_none() && rel.get("assets").is_none() {
+    if valid_release && rel.get("assets").is_none() {
         let fallback_name = match target_os {
-            "windows" => format!("ctdozlite-{latest_ver}-portable-windows-x86_64.exe"),
+            "windows" => "Rusla.exe".to_string(),
             "macos" => match target_arch {
                 "aarch64" => format!("ctdozlite-{latest_ver}-macos-arm64.dmg"),
                 "x86_64" => format!("ctdozlite-{latest_ver}-macos-x86_64.dmg"),
@@ -787,9 +853,7 @@ pub fn parse_github_release_value(
             },
             _ => format!("ctdozlite-{latest_ver}-x86_64.AppImage"),
         };
-        best_url = Some(format!(
-            "https://github.com/{repo_slug}/releases/download/v{latest_ver}/{fallback_name}"
-        ));
+        best_url = Some(format!("{download_base}/{fallback_name}"));
         best_name = Some(fallback_name);
         best_sha256 = rel
             .get("sha256")
@@ -822,7 +886,7 @@ pub fn parse_github_release_value(
 
 /// Dispatch a non-blocking native OS desktop notification announcing a new GitHub release.
 pub fn notify_os_new_update(latest_version: &str, current_version: &str, release_title: &str) {
-    let title = format!("ctdozlite — Có bản cập nhật mới v{latest_version}");
+    let title = format!("Rusla — Có bản cập nhật mới v{latest_version}");
     let body = if release_title.trim().is_empty() {
         format!("Phiên bản mới v{latest_version} đã sẵn sàng trên GitHub (hiện tại: v{current_version}). Mở ứng dụng để cập nhật tự động.")
     } else {
@@ -849,7 +913,7 @@ pub fn notify_os_new_update(latest_version: &str, current_version: &str, release
         let _ = std::process::Command::new("notify-send")
             .args([
                 "-a",
-                "ctdozlite",
+                "Rusla",
                 "-i",
                 "software-update-available",
                 &title,
@@ -905,48 +969,102 @@ mod prerelease_tests {
         let beta_rel = json!({
             "tag_name": "v0.1.7-beta",
             "prerelease": true,
-            "name": "ctdozlite v0.1.7-beta",
+            "name": "Rusla v0.1.7-beta",
             "body": "Beta notes",
             "assets": []
         });
-        let meta = parse_github_release_value(&beta_rel, "0.1.6", "ctdoteam1110/ctdozlite", "windows", "x86_64", false);
-        assert!(!meta.has_update, "0.1.6 stable users must not be prompted for 0.1.7-beta when beta is off");
+        let meta = parse_github_release_value(
+            &beta_rel,
+            "0.1.6",
+            release_repo(),
+            "windows",
+            "x86_64",
+            false,
+        );
+        assert!(
+            !meta.has_update,
+            "0.1.6 stable users must not be prompted for 0.1.7-beta when beta is off"
+        );
 
-        let meta_opt_in = parse_github_release_value(&beta_rel, "0.1.6", "ctdoteam1110/ctdozlite", "windows", "x86_64", true);
-        assert!(meta_opt_in.has_update, "0.1.6 user opted into beta must see 0.1.7-beta");
+        let meta_opt_in = parse_github_release_value(
+            &beta_rel,
+            "0.1.6",
+            release_repo(),
+            "windows",
+            "x86_64",
+            true,
+        );
+        assert!(
+            meta_opt_in.has_update,
+            "0.1.6 user opted into beta must see 0.1.7-beta"
+        );
 
         let beta_tag_only = json!({
             "tag_name": "v0.1.7-beta",
             "assets": []
         });
-        let meta2 = parse_github_release_value(&beta_tag_only, "0.1.6", "ctdoteam1110/ctdozlite", "windows", "x86_64", false);
-        assert!(!meta2.has_update, "hyphenated prerelease tag must not prompt update even without prerelease bool");
+        let meta2 = parse_github_release_value(
+            &beta_tag_only,
+            "0.1.6",
+            release_repo(),
+            "windows",
+            "x86_64",
+            false,
+        );
+        assert!(
+            !meta2.has_update,
+            "hyphenated prerelease tag must not prompt update even without prerelease bool"
+        );
 
         let stable_017 = json!({
             "tag_name": "v0.1.7",
             "prerelease": false,
             "assets": []
         });
-        let meta3 = parse_github_release_value(&stable_017, "0.1.7-beta", "ctdoteam1110/ctdozlite", "windows", "x86_64", false);
-        assert!(meta3.has_update, "stable 0.1.7 must upgrade 0.1.7-beta testers");
+        let meta3 = parse_github_release_value(
+            &stable_017,
+            "0.1.7-beta",
+            release_repo(),
+            "windows",
+            "x86_64",
+            false,
+        );
+        assert!(
+            meta3.has_update,
+            "stable 0.1.7 must upgrade 0.1.7-beta testers"
+        );
 
         let beta_2 = json!({
             "tag_name": "v0.1.7-beta.2",
             "prerelease": true,
             "assets": []
         });
-        let meta4 = parse_github_release_value(&beta_2, "0.1.7-beta", "ctdoteam1110/ctdozlite", "windows", "x86_64", true);
-        assert!(meta4.has_update, "0.1.7-beta.2 must upgrade 0.1.7-beta when beta is enabled");
+        let meta4 = parse_github_release_value(
+            &beta_2,
+            "0.1.7-beta",
+            release_repo(),
+            "windows",
+            "x86_64",
+            true,
+        );
+        assert!(
+            meta4.has_update,
+            "0.1.7-beta.2 must upgrade 0.1.7-beta when beta is enabled"
+        );
 
         let releases = vec![beta_2.clone(), stable_017.clone(), beta_rel.clone()];
         assert_eq!(
-            select_best_github_release(&releases, false).and_then(|r| r.get("tag_name")).and_then(|v| v.as_str()),
+            select_best_github_release(&releases, false)
+                .and_then(|r| r.get("tag_name"))
+                .and_then(|v| v.as_str()),
             Some("v0.1.7")
         );
         let newer_beta = json!({"tag_name": "v0.1.8-beta", "prerelease": true});
         let releases_with_next_beta = vec![newer_beta, stable_017, beta_2];
         assert_eq!(
-            select_best_github_release(&releases_with_next_beta, true).and_then(|r| r.get("tag_name")).and_then(|v| v.as_str()),
+            select_best_github_release(&releases_with_next_beta, true)
+                .and_then(|r| r.get("tag_name"))
+                .and_then(|v| v.as_str()),
             Some("v0.1.8-beta")
         );
     }

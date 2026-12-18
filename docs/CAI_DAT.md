@@ -1,6 +1,6 @@
-# Hướng dẫn cài đặt ctdozlite
+# Hướng dẫn cài đặt Rusla
 
-Tải bản mới nhất tại **[GitHub Releases](https://github.com/ctdoteam1110/ctdozlite/releases)**. Mỗi bản phát hành đính kèm đầy đủ gói cho Linux, Windows và macOS; tên file chứa số phiên bản (dạng `x.y.z`).
+Tải **[Rusla.exe cho Windows x64](https://github.com/lquan-tech/rusla/releases/latest/download/Rusla.exe)** hoặc xem [tất cả bản phát hành Rusla](https://github.com/lquan-tech/rusla/releases). Các hướng dẫn Linux và macOS áp dụng khi có gói tương ứng hoặc khi tự biên dịch.
 
 > Trong các lệnh bên dưới, thay `<version>` bằng số phiên bản trong tên file bạn đã tải.
 
@@ -71,23 +71,20 @@ Gói `.tar.gz` kèm sẵn `install.sh` và `uninstall.sh`.
 
 ## Windows (x64)
 
-- **Bộ cài đặt:** `ctdozlite-<version>-setup-windows-x86_64.exe` — chạy và làm theo hướng dẫn.
-- **Bản chạy ngay (Portable):** `ctdozlite-<version>-portable-windows-x86_64.exe` hoặc gói nén `ctdozlite-<version>-portable-windows-x86_64.zip` — không cần cài đặt.
-
-Nếu Windows SmartScreen hoặc Microsoft Defender cảnh báo ứng dụng mã nguồn mở chưa mua chứng chỉ EV Code Signing thương mại:
-1. Đối chiếu mã băm SHA-256 của file tải về với `SHA256SUMS.txt` trên trang GitHub Releases (`Get-FileHash .\ctdozlite-<version>-setup-windows-x86_64.exe -Algorithm SHA256`).
-2. Chọn **More info → Run anyway** (hoặc dùng bản `portable-windows-x86_64.exe` / `.zip`). Từ bản `v0.1.0`, bộ cài Inno Setup đã chuyển sang chuẩn nén `zip/9` không đóng khối đặc (`SolidCompression=no`), nhúng đầy đủ `VS_VERSIONINFO` + `RT_MANIFEST` (`asInvoker`) và giữ bảng ký hiệu PE để tránh cảnh báo nhầm (false positive) của bộ máy học Microsoft Defender (#58).
+1. Tải `Rusla.exe` và đặt trong thư mục bạn có quyền ghi. Để kiểm tra thủ công, chạy `Get-FileHash .\Rusla.exe -Algorithm SHA256` trong PowerShell rồi đối chiếu với `SHA256SUMS.txt` của cùng bản phát hành.
+2. Nếu bạn đang dùng bản cũ, nhấp phải biểu tượng ở khay hệ thống, chọn **Thoát hoàn toàn** rồi thay tệp chạy trong thư mục cũ.
+3. Mở `Rusla.exe`. Trong **Cài đặt → Cập nhật**, mục **Nguồn phát hành** phải hiển thị `lquan-tech/rusla`.
 
 ## Tự động thông báo & cập nhật qua GitHub Releases API
 
-`ctdozlite` tích hợp sẵn bộ kiểm tra và cập nhật tự động qua REST API chính thức của GitHub (`https://api.github.com/repos/ctdoteam1110/ctdozlite/releases/latest`, kèm fallback sang `latest.json`):
+Rusla kiểm tra bản ổn định tại `https://api.github.com/repos/lquan-tech/rusla/releases/latest`. Khi API không khả dụng, ứng dụng có thể đọc [latest.json](https://github.com/lquan-tech/rusla/releases/latest/download/latest.json) của cùng kho.
 - **Khi khởi động & định kỳ mỗi 30 phút:** Ứng dụng tự động truy vấn GitHub Releases API ở luồng nền.
-- **Thông báo tức thì:** Khi phát hiện phiên bản mới (`vLatest > vCurrent`), ứng dụng tự động bắn thông báo hệ thống (OS Notification trên macOS / Windows / Linux), hiển thị huy hiệu **🚀 Cập nhật mới** trên thanh tiêu đề, thanh thông báo ở đầu khung chat và mở hộp thoại **Có bản cập nhật mới** kèm tóm tắt Changelog & nút **⬇ Cập nhật ngay**.
-- **Kênh thử nghiệm (Beta / Pre-release, từ `v0.1.7`):** Mặc định ứng dụng chỉ theo dõi bản ổn định (`releases/latest`). Bạn có thể bật tùy chọn **Nhận bản cập nhật thử nghiệm (Beta)** trong **Cài đặt → Thông tin** để nhận trước các bản pre-release.
-- **Xác minh SHA-256 và hoàn tác:** Từ v0.1.5, trình cập nhật từ chối gói có SHA-256 thiếu, sai định dạng hoặc không khớp. Nếu gặp lỗi, tải gói từ GitHub Releases và đối chiếu với `SHA256SUMS.txt` trước khi cài thủ công.
+- **Khi có bản mới:** chọn **Cài Rusla** để tải, xác minh SHA-256 và khởi động lại. Chọn **Để sau** để tiếp tục sử dụng bản hiện tại.
+- **Kênh thử nghiệm:** bật **Nhận bản cập nhật thử nghiệm** trong **Cài đặt → Cập nhật** nếu bạn muốn nhận cả bản beta.
+- **Xác minh:** ứng dụng từ chối gói thiếu mã SHA-256, không khớp mã kiểm tra hoặc có đường dẫn tải ngoài bản phát hành Rusla tương ứng.
 - **Kiểm tra từ dòng lệnh (CLI):**
   ```bash
-  ctdozlite --check-update
+  Rusla.exe --check-update
   ```
 
 ## macOS (Apple Silicon M1/M2/M3/M4 & Intel)

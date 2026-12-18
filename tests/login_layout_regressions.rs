@@ -32,8 +32,13 @@ fn desktop_widths_use_two_column_split_within_bounds() {
 }
 
 #[test]
-fn narrow_widths_collapse_to_single_column_without_overflow() {
-    for (avail_w, avail_h) in [(739.0_f32, 600.0_f32), (480.0, 360.0), (320.0, 240.0)] {
+fn narrow_or_short_viewports_collapse_to_single_column_without_overflow() {
+    for (avail_w, avail_h) in [
+        (739.0_f32, 600.0_f32),
+        (480.0, 360.0),
+        (320.0, 240.0),
+        (1020.0, 328.0), // Minimum window height after the title bar.
+    ] {
         let m = compute_login_layout(avail_w, avail_h);
         assert!(!m.two_column, "expected 1-column layout at {avail_w}x{avail_h}");
         assert!(
@@ -53,6 +58,10 @@ fn narrow_widths_collapse_to_single_column_without_overflow() {
             m.qr_img_side,
             m.qr_box_side
         );
+        if avail_h == 328.0 {
+            // Reserve space for the tabs, countdown, and refresh action without scrolling.
+            assert!(m.top_pad + m.pane_pad_y * 2.0 + m.qr_box_side + 120.0 <= avail_h);
+        }
     }
 }
 

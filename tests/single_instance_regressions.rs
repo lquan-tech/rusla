@@ -8,7 +8,8 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use zalo_rust::single_instance::{
-    acquire, notify_running, show_window, take_show_request, Acquired, LOCK_FILE,
+    acquire, acquire_after_update, notify_running, show_window, take_show_request, Acquired,
+    LOCK_FILE,
 };
 
 /// Fresh empty folder under the system temp dir, unique per test.
@@ -41,6 +42,21 @@ fn acquire_succeeds_when_previous_holder_released() {
     let first = acquire(&dir).unwrap();
     drop(first); // Dropping the guard closes the file, as a dead process would.
     assert!(matches!(acquire(&dir).unwrap(), Acquired::Primary(_)));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn updated_process_takes_over_after_the_old_gui_finishes_flushing() {
+    let dir = temp_dir("restart");
+    let first = acquire(&dir).unwrap();
+    let child_dir = dir.clone();
+    let child = std::thread::spawn(move || acquire_after_update(&child_dir).unwrap());
+    std::thread::sleep(Duration::from_millis(100));
+    drop(first);
+    let restarted = child.join().unwrap();
+    assert!(matches!(restarted, Acquired::Primary(_)));
+    assert!(matches!(acquire(&dir).unwrap(), Acquired::AlreadyRunning));
+    drop(restarted);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

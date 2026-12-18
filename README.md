@@ -1,29 +1,31 @@
-# ctdozlite
+# Rusla
 
-**[Tiếng Việt](README.md)** · **[English](docs/i18n/README_EN.md)** · **[한국어](docs/i18n/README_KO.md)** · **[日本語](docs/i18n/README_JA.md)** · **[简体中文](docs/i18n/README_ZH.md)**
+Ứng dụng Zalo cho Windows viết bằng Rust, phát triển từ [ctdoteam1110/ctdozlite](https://github.com/ctdoteam1110/ctdozlite). Rusla có giao diện sáng/tối lấy cảm hứng từ Discord, thư mục trò chuyện riêng cho từng tài khoản và kênh cập nhật riêng.
 
-[![Website](https://img.shields.io/badge/website-ctdozlite.ctdo.net-0068FF.svg)](https://ctdozlite.ctdo.net/)
-[![Release](https://img.shields.io/github/v/release/ctdoteam1110/ctdozlite?label=release)](https://github.com/ctdoteam1110/ctdozlite/releases)
-[![CI & Release](https://github.com/ctdoteam1110/ctdozlite/actions/workflows/ci-release.yml/badge.svg)](https://github.com/ctdoteam1110/ctdozlite/actions/workflows/ci-release.yml)
+[![Release](https://img.shields.io/github/v/release/lquan-tech/rusla?label=Rusla)](https://github.com/lquan-tech/rusla/releases)
+[![Windows x64](https://img.shields.io/badge/Windows_x64-Rusla.exe-5865F2)](https://github.com/lquan-tech/rusla/releases/latest/download/Rusla.exe)
 [![Rust](https://img.shields.io/badge/rust-stable-orange.svg)](https://www.rust-lang.org/)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-blue.svg)](https://github.com/ctdoteam1110/ctdozlite/releases)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 
-Client Zalo Desktop thuần **Rust** (`eframe`/`egui` + `ratatui`), kết nối trực tiếp API & WebSocket của Zalo Web/PC — **không Electron, không Chromium, không Node.js**.
+**[Tải Rusla.exe cho Windows x64](https://github.com/lquan-tech/rusla/releases/latest/download/Rusla.exe)** · [Các bản phát hành](https://github.com/lquan-tech/rusla/releases) · [Hướng dẫn cài đặt](docs/CAI_DAT.md#windows-x64)
 
-- **Tải nhanh:** [Website](https://ctdozlite.ctdo.net/) · [GitHub Releases](https://github.com/ctdoteam1110/ctdozlite/releases) · [Hướng dẫn cài đặt](docs/CAI_DAT.md)
-- **Tra cứu trước khi mở Issue:** [Tính năng & giới hạn](docs/TINH_NANG.md) · [Lỗi đã biết](docs/DA_BIET.md) · [Xử lý sự cố](docs/KHAC_PHUC_SU_CO.md)
+![Giao diện Rusla với thư mục Bạn thân trên Windows, minh họa bằng dữ liệu mẫu](docs/assets/rusla-windows.png)
+
+- **Gom cuộc trò chuyện:** kéo ảnh đại diện của một người lên người khác. Kéo thêm người vào thư mục, bấm để lọc danh sách, nhấp phải để đổi tên hoặc tách người. Thư mục chỉ lưu trên máy, không tạo nhóm Zalo.
+- **Cập nhật:** Rusla kiểm tra [lquan-tech/rusla](https://github.com/lquan-tech/rusla/releases) khi mở và mỗi 30 phút. Chọn **Cài Rusla** khi có thông báo hoặc vào **Cài đặt → Cập nhật** để kiểm tra ngay. Ứng dụng xác minh SHA-256 trước khi thay tệp và khởi động lại.
+- **Chuyển từ bản cũ:** nếu nguồn cập nhật vẫn là ctdozlite, chọn **Thoát hoàn toàn** ở khay hệ thống rồi thay tệp chạy bằng `Rusla.exe` mới một lần.
 
 ![Cảnh báo miễn trừ trách nhiệm & sở hữu trí tuệ](docs/assets/warning-vi.svg)
 
 > [!CAUTION]
 > **Miễn trừ trách nhiệm:** Dự án chỉ phục vụ học tập & nghiên cứu tương thích giao thức (*Educational & Interoperability Research Only*), **hoàn toàn phi thương mại** (không thu phí, không quảng cáo, không thu thập dữ liệu) và **không liên kết với VNG / Zalo**. Chi tiết pháp lý & cam kết gỡ bỏ trong 72h xem tại mục [Pháp lý & Ghi công](#-pháp-lý--ghi-công).
 
-![Giao diện ctdozlite Native trên Windows](docs/assets/demo-windows.png)
-
 ---
 
-## Có gì mới trong v0.1.8 & bản thử nghiệm v0.1.9-beta.3
+<details>
+<summary>Lịch sử dự án gốc ctdozlite: v0.1.8 và v0.1.9-beta.3</summary>
+
+Tài liệu gốc: [English](docs/i18n/README_EN.md) · [한국어](docs/i18n/README_KO.md) · [日本語](docs/i18n/README_JA.md) · [简体中文](docs/i18n/README_ZH.md)
 
 - **Thử nghiệm ([`v0.1.9-beta.3` Pre-release](https://github.com/ctdoteam1110/ctdozlite/releases/tag/v0.1.9-beta.3)):** Bổ sung **sao chép dữ liệu ảnh (bitmap/PNG) ra clipboard** (`#306`), **lưới album ảnh mosaic & lưu toàn bộ album** (`#280`), hiện avatar cache trên thông báo Linux ([PR #313](https://github.com/ctdoteam1110/ctdozlite/pull/313)), chuyển ngôn ngữ **Tiếng Việt / English** bền vững qua restart (`#261`), sửa căn lề thẻ OA (`#309`), sửa tên người gửi nhóm, chẩn đoán OpenGL/Win32 SEH (`#314`), hardening đồng bộ và sửa mở lại cửa sổ từ tray Linux ([PR #316](https://github.com/ctdoteam1110/ctdozlite/pull/316)), tiếp nối Voice & các bản vá từ `v0.1.9-beta.2`. Xem [Changelog v0.1.9-beta.3](CHANGELOG.md#019-beta3---2026-12-18).
 - **Ổn định ([`v0.1.8`](https://github.com/ctdoteam1110/ctdozlite/releases/tag/v0.1.8) — mới nhất cho mọi người dùng):**
@@ -32,7 +34,7 @@ Client Zalo Desktop thuần **Rust** (`eframe`/`egui` + `ratatui`), kết nối 
   - **Ổn định đồng bộ & trải nghiệm khung chat sau bản beta:** Hợp nhất chuẩn mã nhóm `group_wire_id` ([#296](https://github.com/ctdoteam1110/ctdozlite/pull/296)), phục hồi WebSocket Sync V2 & chống lặp lỗi `502` ([#295](https://github.com/ctdoteam1110/ctdozlite/pull/295)), khôi phục lịch sử nhóm đã lưu sau khởi động lại ([#264](https://github.com/ctdoteam1110/ctdozlite/pull/264)), giữ yên vị trí cuộn khi gộp tin nhắn ([#270](https://github.com/ctdoteam1110/ctdozlite/pull/270)), giữ ngắt dòng trong bong bóng chat ([#292](https://github.com/ctdoteam1110/ctdozlite/pull/292)), chọn thư mục Cài đặt trên luồng nền ([#283](https://github.com/ctdoteam1110/ctdozlite/pull/283)) và gia cố QR / HTTP REST / kiểm chứng rollback trình cập nhật. Xem chi tiết tại [Changelog v0.1.8](CHANGELOG.md#018---2026-12-15).
 - *Các bản phát hành trước ([`v0.1.8-beta`](CHANGELOG.md#018-beta---2026-12-12) · [`v0.1.7`](CHANGELOG.md#017---2026-12-12) · [`v0.1.6`](CHANGELOG.md#016---2026-12-08)):* Pure-Rust Phone Sync V2 ([#274](https://github.com/ctdoteam1110/ctdozlite/pull/274)), sửa dán ảnh `Cmd+V` trên macOS ([#273](https://github.com/ctdoteam1110/ctdozlite/pull/273)), đồng bộ tắt thông báo & thư mục tải về ([#269](https://github.com/ctdoteam1110/ctdozlite/pull/269), [#275](https://github.com/ctdoteam1110/ctdozlite/pull/275)), mã hóa `session_vault`, SQLite v8 đa tài khoản và trình xem trước 40+ định dạng.
 
-## ⚡ Hiệu năng thực tế (`v0.1.4` → `v0.1.8`)
+### Hiệu năng của dự án gốc (`v0.1.4` → `v0.1.8`)
 
 | Chỉ số (Windows 11) | Zalo PC (Electron) | `ctdozlite` (Rust Native) |
 | :--- | :--- | :--- |
@@ -41,6 +43,8 @@ Client Zalo Desktop thuần **Rust** (`eframe`/`egui` + `ratatui`), kết nối 
 | **Kích thước binary** | ~136 MB | **~47,6 MB** *(~17,2 MB khi strip symbols)* |
 | **Khởi động cửa sổ** | 2,5 – 4,0 giây | **~0,04 – 0,15 giây** |
 | **Phụ thuộc runtime** | Chromium + Node.js | **Thuần native** (`ffmpeg` tùy chọn khi gọi video) |
+
+</details>
 
 ---
 
@@ -57,15 +61,17 @@ Client Zalo Desktop thuần **Rust** (`eframe`/`egui` + `ratatui`), kết nối 
 
 ## 📥 Cài đặt & Sử dụng nhanh
 
-Tải gói dựng sẵn mới nhất tại **[GitHub Releases](https://github.com/ctdoteam1110/ctdozlite/releases)** (xem kiểm tra SHA-256 chi tiết ở [`docs/CAI_DAT.md`](docs/CAI_DAT.md)):
+Xem các gói có sẵn cho từng phiên bản tại **[Rusla Releases](https://github.com/lquan-tech/rusla/releases)**. Bản đầu tiên dành cho Windows x64. Các nền tảng khác có thể tự biên dịch từ mã nguồn.
 
 | Hệ điều hành | Gói phát hành | Cách dùng |
 | :--- | :--- | :--- |
-| **Windows** | Bộ cài `.exe` / Portable `.exe` | Chạy bộ cài hoặc mở trực tiếp `ctdozlite.exe` |
+| **Windows** | Portable `.exe` | Mở trực tiếp `Rusla.exe` |
 | **macOS** | `.dmg` (`arm64`, `x86_64`, Universal) | Mở `.dmg`, kéo `ctdozlite.app` vào `/Applications` |
 | **Linux** | `.deb` (chuẩn & glibc 2.31), `.rpm`, `.AppImage`, `.tar.gz` | Cài qua `apt`/`dnf` hoặc `chmod +x` rồi chạy `.AppImage` |
 
 ### Lệnh CLI thường dùng
+
+Tên tệp Windows là `Rusla.exe`; tên binary trong Cargo vẫn là `ctdozlite`.
 
 | Lệnh | Chức năng |
 | :--- | :--- |
@@ -85,12 +91,12 @@ Yêu cầu: **Rust stable**, **CMake 3.15+**, trình biên dịch C/C++ (để b
 # sudo apt install -y build-essential cmake pkg-config libasound2-dev libxcb-render0-dev \
 #   libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libgtk-3-dev zenity xclip wl-clipboard ffmpeg
 
-git clone https://github.com/ctdoteam1110/ctdozlite.git
-cd ctdozlite
+git clone https://github.com/lquan-tech/rusla.git
+cd rusla
 CMAKE_POLICY_VERSION_MINIMUM=3.5 cargo build --release --locked --bin ctdozlite
 ```
 
-Trên Windows PowerShell: `$env:CMAKE_POLICY_VERSION_MINIMUM="3.5"; cargo build --release --locked --bin ctdozlite` → đầu ra `target\release\ctdozlite.exe`.
+Trên Windows PowerShell, chạy `.\packaging\package-local.ps1` để tạo `dist\Rusla.exe`. Tạo `latest.json` và `SHA256SUMS.txt` bằng `python -B packaging/release-manifest.py dist` (Python 3.11+). Thư mục `dist` chỉ nên chứa các gói của bản phát hành hiện tại. Phiên bản trong `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md` và thẻ phát hành `vX.Y.Z` phải khớp nhau.
 </details>
 
 ---

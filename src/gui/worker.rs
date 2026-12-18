@@ -9239,123 +9239,84 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
     }
 }
 
-const GITHUB_REPO: &str = "ctdoteam1110/ctdozlite";
-
 pub(crate) async fn fetch_github_latest_release(
     include_beta: bool,
-) -> Result<UpdateCheckResult, String> {
-    let current_ver = env!("CARGO_PKG_VERSION").to_string();
+) -> Result<Option<UpdateCheckResult>, String> {
+    let current_ver = env!("CARGO_PKG_VERSION");
     let client = reqwest::Client::builder()
-        .user_agent(format!("ctdozlite/{current_ver}"))
+        .user_agent(format!("Rusla/{current_ver}"))
+        .https_only(true)
         .timeout(Duration::from_secs(12))
         .build()
         .map_err(|e| format!("Khởi tạo HTTP client thất bại: {e}"))?;
 
-    let latest_url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases/latest");
-    let list_url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=10");
-
-    let fetch_from_list = || async {
-        if let Ok(resp) = client
-            .get(&list_url)
-            .header("Accept", "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", "2022-11-28")
+    for url in crate::updater::release_endpoints(include_beta) {
+        let mut request = client.get(&url);
+        if url.starts_with("https://api.github.com/") {
+            request = request
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28");
+        }
+        let Ok(resp) = request
             .send()
             .await
+            .and_then(reqwest::Response::error_for_status)
+        else {
+            continue;
+        };
+        let Ok(value) = resp.json::<serde_json::Value>().await else {
+            continue;
+        };
+        let release = if let Some(list) = value.as_array() {
+            let Some(best) = crate::updater::select_best_github_release(list, include_beta) else {
+                return Ok(None);
+            };
+            best
+        } else if value
+            .get("tag_name")
+            .or_else(|| value.get("version"))
+            .is_some_and(serde_json::Value::is_string)
         {
-            if resp.status().is_success() {
-                if let Ok(arr) = resp.json::<serde_json::Value>().await {
-                    return arr
-                        .as_array()
-                        .and_then(|a| crate::updater::select_best_github_release(a, include_beta))
-                        .cloned();
+            &value
+        } else {
+            continue;
+        };
+        let mut meta = crate::updater::parse_github_release_value(
+            release,
+            current_ver,
+            crate::updater::release_repo(),
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            include_beta,
+        );
+        if meta.download_url.is_none() {
+            return Ok(None);
+        }
+        if meta.has_update && meta.expected_sha256.is_none() {
+            if let (Some(url), Some(name)) = (&meta.sha256sums_url, &meta.asset_name) {
+                if let Ok(resp) = client
+                    .get(url)
+                    .send()
+                    .await
+                    .and_then(reqwest::Response::error_for_status)
+                {
+                    if let Ok(txt) = resp.text().await {
+                        meta.expected_sha256 =
+                            crate::updater::parse_sha256sums_for_asset(&txt, name);
+                    }
                 }
             }
-        }
-        None
-    };
-
-    let fetch_latest = || async {
-        if let Ok(resp) = client
-            .get(&latest_url)
-            .header("Accept", "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", "2022-11-28")
-            .send()
-            .await
-        {
-            if resp.status().is_success() {
-                if let Ok(v) = resp.json::<serde_json::Value>().await {
-                    return Some(v);
-                }
+            if meta.expected_sha256.is_none() {
+                return Err("Bản phát hành Rusla thiếu mã kiểm tra SHA-256.".into());
             }
         }
-        None
-    };
-
-    let mut rel_json = if include_beta {
-        match fetch_from_list().await {
-            Some(v) => Some(v),
-            None => fetch_latest().await,
-        }
-    } else {
-        match fetch_latest().await {
-            Some(v) => Some(v),
-            None => fetch_from_list().await,
-        }
-    };
-
-    // Rate-limit resilient fallback: fetch static `latest.json` directly from GitHub Release CDN
-    if rel_json.is_none() {
-        let cdn_manifest_url =
-            format!("https://github.com/{GITHUB_REPO}/releases/latest/download/latest.json");
-        if let Ok(resp) = client.get(&cdn_manifest_url).send().await {
-            if resp.status().is_success() {
-                if let Ok(manifest) = resp.json::<serde_json::Value>().await {
-                    rel_json = Some(manifest);
-                }
-            }
-        }
+        return Ok(Some(meta));
     }
-
-    let Some(rel) = rel_json else {
-        return Err("Không truy cập được máy chủ GitHub Releases API".into());
-    };
-
-    let mut meta = crate::updater::parse_github_release_value(
-        &rel,
-        &current_ver,
-        GITHUB_REPO,
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        include_beta,
-    );
-
-    if meta.expected_sha256.is_none() {
-        if let (Some(ref s_url), Some(ref b_name)) = (&meta.sha256sums_url, &meta.asset_name) {
-            if let Ok(resp) = client.get(s_url).send().await {
-                if let Ok(txt) = resp.text().await {
-                    meta.expected_sha256 = crate::updater::parse_sha256sums_for_asset(&txt, b_name);
-                }
-            }
-        }
-    }
-
-    Ok(UpdateCheckResult {
-        current_version: meta.current_version,
-        latest_version: meta.latest_version,
-        has_update: meta.has_update,
-        release_title: meta.release_title,
-        release_notes: meta.release_notes,
-        html_url: meta.html_url,
-        download_url: meta.download_url,
-        asset_name: meta.asset_name,
-        asset_size: meta.asset_size,
-        expected_sha256: meta.expected_sha256,
-        published_at: meta.published_at,
-    })
+    Err("Không truy cập được trang phát hành Rusla trên GitHub.".into())
 }
 
 /// Stream-download the release asset from GitHub Releases with real-time progress reporting,
-/// verify binary integrity (PE/ELF magic + SHA-256 checksum when provided) via [`crate::updater`],
+/// verify binary integrity (PE/ELF magic + required SHA-256 checksum) via [`crate::updater`],
 /// and atomically replace the running executable in-place with automatic rollback on failure.
 async fn apply_github_release_update(
     download_url: &str,
@@ -9366,7 +9327,8 @@ async fn apply_github_release_update(
     ctx: &egui::Context,
 ) -> Result<bool, String> {
     let client = reqwest::Client::builder()
-        .user_agent(format!("ctdozlite/{target_version}"))
+        .user_agent(format!("Rusla/{target_version}"))
+        .https_only(true)
         .timeout(Duration::from_secs(240))
         .build()
         .map_err(|e| format!("Khởi tạo HTTP client thất bại: {e}"))?;
@@ -9416,6 +9378,7 @@ async fn apply_github_release_update(
                             let args: Vec<String> = std::env::args().skip(1).collect();
                             if std::process::Command::new(&exe_path)
                                 .args(&args)
+                                .env(crate::updater::RESTART_ENV, "1")
                                 .spawn()
                                 .is_ok()
                             {
@@ -9438,6 +9401,7 @@ async fn apply_github_release_update(
                     |installed_path| {
                         std::process::Command::new(installed_path)
                             .args(&args)
+                            .env(crate::updater::RESTART_ENV, "1")
                             .spawn()
                             .map(|_| ())
                             .map_err(|e| e.to_string())

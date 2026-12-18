@@ -2991,7 +2991,7 @@ impl<'a> TuiApp<'a> {
                 }
                 BgEvent::UpdateAvailable(info) => {
                     self.status = format!(
-                        "🚀 Có bản cập nhật mới v{} trên GitHub (hiện tại: v{}) — chạy --check-update hoặc mở GUI để cập nhật",
+                        "🚀 Đã có Rusla v{} trên GitHub (hiện tại: v{}) — chạy --check-update hoặc mở GUI để cập nhật",
                         info.latest_version, info.current_version
                     );
                     crate::updater::notify_os_new_update(
@@ -3037,7 +3037,7 @@ async fn run_loop(
     {
         let tx_upd = app.bg_tx.clone();
         tokio::spawn(async move {
-            if let Ok(info) = crate::gui::check_github_release_cli().await {
+            if let Ok(Some(info)) = crate::gui::check_github_release_cli().await {
                 if info.has_update {
                     let _ = tx_upd.send(BgEvent::UpdateAvailable(info));
                 }

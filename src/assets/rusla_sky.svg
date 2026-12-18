@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="960" viewBox="0 0 1600 960">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#171746"/>
+      <stop offset=".35" stop-color="#4545b4"/>
+      <stop offset=".58" stop-color="#8873ed"/>
+      <stop offset=".74" stop-color="#eea7db"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#bcdeff" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#848aff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#b09cff"/>
+      <stop offset=".27" stop-color="#736ce2"/>
+      <stop offset="1" stop-color="#2c348d"/>
+    </linearGradient>
+    <linearGradient id="trail">
+      <stop stop-color="#e1fdff"/>
+      <stop offset="1" stop-color="#b0b6ff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="cloud">
+      <stop stop-color="#ddb7ff"/>
+      <stop offset="1" stop-color="#aa93ff" stop-opacity="0"/>
+    </linearGradient>
+    <path id="star" d="M0-10Q1-1 8 0Q1 1 0 10Q-1 1-8 0Q-1-1 0-10" fill="#d9efff"/>
+    <g id="stars" fill="#c4ddff">
+      <circle cx="15" cy="71" r="1.7"/><circle cx="112" cy="6" r="2"/>
+      <circle cx="181" cy="64" r="1.3"/><circle cx="57" cy="138" r="1.2"/>
+      <circle cx="212" cy="102" r="1.5"/><circle cx="122" cy="170" r="2"/>
+      <circle cx="271" cy="165" r="1"/><circle cx="316" cy="26" r="1.4"/>
+      <circle cx="357" cy="146" r="2.3"/><circle cx="280" cy="48" r="2"/>
+      <circle cx="389" cy="10" r="1"/><circle cx="20" cy="186" r="1"/>
+      <use xlink:href="#star" transform="translate(88 46) scale(.8)"/>
+      <use xlink:href="#star" transform="translate(318 113) scale(.5)"/>
+    </g>
+    <g id="pine">
+      <path d="M0-160Q-8-121-22-105L-12-107Q-21-86-34-78L-18-80Q-30-55-46-45L-26-47Q-37-27-53-19L-6-23L-5 0H5L6-23L53-19Q37-27 26-47L46-45Q30-55 18-80L34-78Q21-86 12-107L22-105Q8-121 0-160"/>
+    </g>
+    <g id="forest">
+      <use xlink:href="#pine" transform="translate(0 10) scale(.72)"/>
+      <use xlink:href="#pine" transform="translate(33 5) scale(.46)"/>
+      <use xlink:href="#pine" transform="translate(71 -8) scale(.84)"/>
+      <use xlink:href="#pine" transform="translate(108 2) scale(.63)"/>
+      <use xlink:href="#pine" transform="translate(144 0) scale(.42)"/>
+      <use xlink:href="#pine" transform="translate(171 8) scale(.57)"/>
+      <path d="M-20-30L190-15V18H-20Z"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1600V960H0Z"/>
+  <circle cx="1400" cy="181" r="338" fill="url(#halo)"/>
+  <path d="M1424 126a62 62 0 1 0 37 91 57 57 0 0 1-37-91" fill="#fff6dc"/>
+  <g opacity=".85">
+    <use xlink:href="#stars" x="12" y="17"/>
+    <use xlink:href="#stars" x="463" y="36"/>
+    <use xlink:href="#stars" x="824" y="-29"/>
+    <use xlink:href="#stars" x="1202" y="13"/>
+    <use xlink:href="#stars" x="-62" y="206"/>
+    <use xlink:href="#stars" x="1240" y="223"/>
+    <use xlink:href="#star" transform="translate(142 292) scale(1.35)"/>
+    <use xlink:href="#star" transform="translate(753 81) scale(1.2)"/>
+    <use xlink:href="#star" transform="translate(1487 104)"/>
+  </g>
+  <path d="M150 206L468 37 152 211Z" fill="url(#trail)"/>
+  <path d="M1018 116L1213 13 1019 119Z" fill="url(#trail)"/>
+  <use xlink:href="#star" x="151" y="208"/>
+  <g opacity=".32" fill="url(#cloud)">
+    <path d="M0 337Q56 322 80 352Q136 341 169 372L600 392 0 395Z"/>
+    <path d="M0 411L354 420 0 426Z"/>
+    <path transform="translate(1600 0) scale(-1 1)" d="M0 283Q52 267 88 300Q139 289 164 319L560 340 0 342Z"/>
+    <path transform="translate(1600 0) scale(-1 1)" d="M0 456Q116 429 163 472L516 493H0Z"/>
+  </g>
+  <path fill="#7770d2" d="M0 508L82 455 137 485 164 478 285 582 591 552 1043 557 1363 549 1480 434 1536 455 1600 387V746H0Z"/>
+  <path fill="#ad93f0" d="M82 455L137 485 164 478 285 582 160 499 125 502 96 479 39 512ZM1480 434L1536 455 1600 387 1563 474 1496 465 1459 490 1465 469 1415 499Z"/>
+  <path fill="#514eb0" d="M0 546L34 536 68 546 242 415 482 646 1058 687 1340 502 1386 545 1431 529 1600 606V741H0Z"/>
+  <path fill="#6560c4" d="M242 415L231 465 207 482 202 529 153 548 90 599 0 608 0 546 34 536 68 546ZM1340 502L1386 545 1431 529 1600 606 1600 635 1510 607 1435 566 1385 579 1370 562 1365 587Z"/>
+  <path fill="#383e99" d="M0 557Q107 570 233 663L481 708 1030 708 1390 650Q1500 554 1600 508V748H0Z"/>
+  <path fill="url(#lake)" d="M0 716H1600V960H0Z"/>
+  <g fill="#acbaff" opacity=".64">
+    <path d="M168 765L538 769 373 775ZM292 793L867 786 576 796ZM519 826L789 822 930 827 682 831ZM1059 792L1440 785 1279 796ZM1097 760L1354 756 1298 764ZM881 854L1155 849 1045 856ZM484 877L774 872 602 881ZM697 912L974 907 842 914Z"/>
+  </g>
+  <g fill="#282e7d">
+    <use xlink:href="#forest" transform="translate(0 681) scale(1.3)"/>
+    <use xlink:href="#forest" transform="translate(202 708) scale(.83)"/>
+    <use xlink:href="#forest" transform="translate(352 731) scale(.53)"/>
+    <use xlink:href="#forest" transform="translate(1600 674) scale(-1.4 1.4)"/>
+    <use xlink:href="#forest" transform="translate(1380 703) scale(-.92 .92)"/>
+    <use xlink:href="#forest" transform="translate(1220 726) scale(-.53 .53)"/>
+    <path d="M0 633L453 729 606 744 0 754ZM1600 636L1132 715 991 738 1600 743Z"/>
+  </g>
+  <path fill="#1e245f" d="M0 699Q114 711 167 769T544 841L0 856ZM1600 684L1488 704 1386 768 1165 810 1600 805Z"/>
+  <g fill="#141941">
+    <use xlink:href="#forest" transform="translate(-23 834) scale(1.65)"/>
+    <use xlink:href="#pine" transform="translate(12 810) scale(2.28)"/>
+    <use xlink:href="#forest" transform="translate(1511 856) scale(-1.55 1.55)"/>
+    <use xlink:href="#pine" transform="translate(1570 820) scale(2.4)"/>
+    <path d="M0 744L185 806 216 852 327 856 409 892 533 911 634 960H0ZM1600 775L1440 786 1343 856 1189 867 1150 901 1080 898 1006 960H1600Z"/>
+  </g>
+  <g fill="#ffe5ac">
+    <circle cx="201" cy="780" r="3"/><circle cx="241" cy="815" r="2"/>
+    <circle cx="270" cy="789" r="2"/><circle cx="1324" cy="823" r="3"/>
+    <circle cx="1440" cy="715" r="2.5"/><circle cx="1363" cy="769" r="2"/>
+  </g>
+</svg>

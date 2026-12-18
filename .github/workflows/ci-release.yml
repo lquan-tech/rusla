@@ -1,4 +1,4 @@
-name: CI & Cross-Platform Release (.deb / .rpm / .AppImage / .tar.gz / .exe / .dmg)
+name: Rusla CI & Release
 
 on:
   push:
@@ -37,7 +37,6 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag_name: ${{ steps.version.outputs.tag_name }}
-      numeric_version: ${{ steps.version.outputs.numeric_version }}
       pkg_version: ${{ steps.version.outputs.pkg_version }}
       is_prerelease: ${{ steps.version.outputs.is_prerelease }}
     steps:
@@ -63,7 +62,6 @@ jobs:
             fi
           fi
 
-          numeric_version="${version%%-*}"
           pkg_version="${version//-/\~}"
           is_prerelease="false"
           if [[ "$version" == *-* ]]; then
@@ -71,7 +69,6 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag_name=v$version" >> "$GITHUB_OUTPUT"
-          echo "numeric_version=$numeric_version" >> "$GITHUB_OUTPUT"
           echo "pkg_version=$pkg_version" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=$is_prerelease" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -161,7 +158,7 @@ jobs:
           Release:        1
           Summary:        Native Zalo Desktop Client written in Rust
           License:        MIT OR Apache-2.0
-          URL:            https://github.com/ctdoteam1110/ctdozlite
+          URL:            https://github.com/lquan-tech/rusla
           BuildArch:      x86_64
           AutoReqProv:    no
           Requires:       alsa-lib, libX11, libxcb, libxkbcommon
@@ -296,7 +293,6 @@ jobs:
     runs-on: windows-latest
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
-      NUMERIC_VERSION: ${{ needs.prepare.outputs.numeric_version }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -308,15 +304,11 @@ jobs:
       - name: Build release binary & installer
         shell: pwsh
         run: |
-          cargo build --release --locked --bin ctdozlite
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item target\release\ctdozlite.exe "dist\ctdozlite-$($env:VERSION)-portable-windows-x86_64.exe"
-          Compress-Archive -Path "dist\ctdozlite-$($env:VERSION)-portable-windows-x86_64.exe","README.md","LICENSE-MIT","LICENSE-APACHE" -DestinationPath "dist\ctdozlite-$($env:VERSION)-portable-windows-x86_64.zip" -Force
-          iscc "/DMyAppVersion=$($env:VERSION)" "/DMyAppNumericVersion=$($env:NUMERIC_VERSION)" packaging\windows\installer.iss
-          Move-Item dist\ctdozlite-setup-windows-x86_64.exe "dist\ctdozlite-$($env:VERSION)-setup-windows-x86_64.exe" -Force
+          .\packaging\package-local.ps1
+          Compress-Archive -Path "dist\Rusla.exe","README.md","LICENSE-MIT","LICENSE-APACHE" -DestinationPath "dist\Rusla-$($env:VERSION)-portable-windows-x86_64.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: ctdozlite-windows-exe
+          name: rusla-windows-exe
           path: |
             dist/*.exe
             dist/*.zip
@@ -450,7 +442,6 @@ jobs:
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
-      IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -458,55 +449,12 @@ jobs:
           path: release_assets
           merge-multiple: true
       - name: Generate SHA256SUMS.txt & latest.json update manifest
-        run: |
-          set -euo pipefail
-          cd release_assets
-          sha256sum * > SHA256SUMS.txt
-          VER="${VERSION}"
-          TAG="${TAG_NAME}"
-          python3 - << 'PY'
-          import datetime
-          import json
-          import os
-          from pathlib import Path
-
-          ver = os.environ["VERSION"]
-          tag = os.environ["TAG_NAME"]
-          repo = "https://github.com/ctdoteam1110/ctdozlite"
-          assets = []
-          for line in Path("SHA256SUMS.txt").read_text().splitlines():
-              parts = line.strip().split(None, 1)
-              if len(parts) != 2:
-                  continue
-              sha256_hex, name = parts[0], parts[1].lstrip("*")
-              p = Path(name)
-              if not p.is_file():
-                  continue
-              assets.append({
-                  "name": name,
-                  "sha256": sha256_hex,
-                  "size": p.stat().st_size,
-                  "browser_download_url": f"{repo}/releases/download/{tag}/{name}",
-              })
-          manifest = {
-              "schema_version": 1,
-              "version": ver,
-              "tag_name": tag,
-              "prerelease": os.environ.get("IS_PRERELEASE") == "true",
-              "published_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-              "repository": repo,
-              "release_url": f"{repo}/releases/tag/{tag}",
-              "assets": assets,
-          }
-          Path("latest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-          PY
-          cat SHA256SUMS.txt
-          cat latest.json
+        run: python3 packaging/release-manifest.py release_assets
       - name: Prepare release notes from CHANGELOG
         run: |
           set -euo pipefail
           {
-            printf '%s\n\n' 'Xem [hướng dẫn cài đặt](https://github.com/ctdoteam1110/ctdozlite/blob/main/docs/CAI_DAT.md) và [tính năng & giới hạn](https://github.com/ctdoteam1110/ctdozlite/blob/main/docs/TINH_NANG.md).'
+            printf 'Windows x64: [Rusla.exe](https://github.com/%s/releases/download/%s/Rusla.exe) · [Hướng dẫn cài đặt](https://github.com/%s/blob/%s/docs/CAI_DAT.md)\n\n' "$GITHUB_REPOSITORY" "$TAG_NAME" "$GITHUB_REPOSITORY" "$TAG_NAME"
             awk -v version="$VERSION" '
               index($0, "## [" version "] - ") == 1 { found = 1; next }
               found && /^## / { exit }
@@ -514,11 +462,21 @@ jobs:
               END { if (!found) exit 1 }
             ' CHANGELOG.md
           } > release-notes.md
+      - name: Check for a release already published from a local build
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Create GitHub Release
+        if: steps.existing.outputs.published != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare.outputs.tag_name }}
-          name: ctdozlite ${{ needs.prepare.outputs.tag_name }}
+          name: Rusla ${{ needs.prepare.outputs.tag_name }}
+          target_commitish: ${{ github.sha }}
           prerelease: ${{ needs.prepare.outputs.is_prerelease == 'true' }}
           make_latest: ${{ needs.prepare.outputs.is_prerelease == 'true' && 'false' || 'true' }}
           files: release_assets/*

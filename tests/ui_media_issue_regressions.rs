@@ -262,30 +262,30 @@ fn app_icon_and_unread_badge_rasterize_from_svg_while_png_remains_intact() {
         [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]
     };
 
-    // Rounded corners (`rx="116"` in 512x512) must remain transparent, not white-filled.
+    // Rounded corners must remain transparent, not white-filled.
     assert_eq!(px_at(&icon.rgba, icon.width, 0, 0)[3], 0);
 
-    // Top-center background must be opaque blue matching `#0072FF`.
+    // The top of the Rusla mark uses an opaque periwinkle gradient.
     let bg_px = px_at(&icon.rgba, icon.width, 128, 12);
     assert_eq!(bg_px[3], 255);
-    assert!(bg_px[0] < 20 && bg_px[2] > 200, "unexpected bg pixel: {bg_px:?}");
+    assert!((90..135).contains(&bg_px[0]) && bg_px[2] > 230, "unexpected bg pixel: {bg_px:?}");
 
-    // Center artwork must include bright white pixels and cyan accent pixels.
+    // White letter and mint sparkle.
     let mut has_bright_white = false;
-    let mut has_cyan = false;
+    let mut has_mint = false;
     for y in 32..224_u32 {
         for x in 32..224_u32 {
             let [r, g, b, a] = px_at(&icon.rgba, icon.width, x, y);
             if a == 255 && r > 240 && g > 240 && b > 240 {
                 has_bright_white = true;
             }
-            if a == 255 && r < 30 && g > 140 && b > 220 {
-                has_cyan = true;
+            if [r, g, b, a] == [113, 245, 209, 255] {
+                has_mint = true;
             }
         }
     }
     assert!(has_bright_white, "expected bright white artwork in SVG logo");
-    assert!(has_cyan, "expected cyan accent strokes in SVG logo");
+    assert!(has_mint, "expected mint sparkle in SVG logo");
 
     // Unread badge version must render at 64x64 with opaque red badge pixels in top-right quadrant.
     let badged = load_app_icon_with_badge(5).expect("SVG icon with unread badge must render");

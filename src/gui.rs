@@ -1,11 +1,6 @@
 //! Complete native desktop GUI powered by `eframe` and `egui`.
 //!
-//! Designed with the UI/UX Pro Max Minimalism & Swiss Style system:
-//! - Zero-idle-CPU reactive architecture (event-driven repaint, zero per-frame Thread cloning)
-//! - Custom vector icons rendered via `egui::Painter` (zero texture/SVG bloat)
-//! - High-contrast Light & Dark semantic color tokens (`#0068FF` / `#2563EB` primary, `#059669` online accent)
-//! - Filterable conversation sidebar (`Tất cả`, `Cá nhân`, `Nhóm`), avatar badges, and grouped chat bubbles
-//! - Built-in Zalo Sticker rendering & picker (`[Nhãn dán]`)
+//! Rusla uses a navigation rail, a filterable inbox and a grouped message stream.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -21,13 +16,27 @@ use crate::logger::{self, FindingLevel, LogEntry, ScanFinding};
 use crate::qr::QrLogin;
 use crate::session::Session;
 
+/// Desktop display name, independent of the package and storage identifiers.
+pub const APP_NAME: &str = "Rusla";
+
+fn set_unread_title(ctx: &egui::Context, unread: usize) {
+    let title = if unread > 0 {
+        format!("({unread}) {APP_NAME}")
+    } else {
+        APP_NAME.to_owned()
+    };
+    ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+}
+
 mod app_lock_ui;
 pub(crate) mod attachments;
 mod color_emoji;
+pub mod folders;
 pub mod i18n;
 pub(crate) mod messages;
 mod modals;
 mod poll_card;
+mod rail;
 mod reactions_dialog;
 mod stickers;
 mod theme;
@@ -50,6 +59,7 @@ pub use messages::{
     render_oa_card_for_test, resolve_oa_card_header, resolve_oa_card_primary_url,
     voice_duration_secs, InlineMdRun, OaBannerState,
 };
+use folders::ChatFolder;
 use messages::*;
 use poll_card::*;
 use stickers::*;
@@ -476,7 +486,7 @@ mod win32_frameless {
         }
 
         // Prefer exact main window title lookup before falling back to active/size heuristics.
-        let by_title = find_thread_window_by_title("ctdozlite");
+        let by_title = find_thread_window_by_title(super::APP_NAME);
         if by_title != 0 {
             return by_title;
         }
@@ -1113,7 +1123,7 @@ pub enum GuiEvent {
         cancelled: bool,
     },
     UpdateCheckFinished {
-        result: Result<UpdateCheckResult, String>,
+        result: Result<Option<UpdateCheckResult>, String>,
         silent: bool,
     },
     UpdateDownloadStatus {
@@ -1628,20 +1638,7 @@ pub fn phone_sync_completion_message(
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct UpdateCheckResult {
-    pub current_version: String,
-    pub latest_version: String,
-    pub has_update: bool,
-    pub release_title: String,
-    pub release_notes: String,
-    pub html_url: String,
-    pub download_url: Option<String>,
-    pub asset_name: Option<String>,
-    pub asset_size: u64,
-    pub expected_sha256: Option<String>,
-    pub published_at: String,
-}
+pub type UpdateCheckResult = crate::updater::GitHubReleaseMetadata;
 
 /// Compare semantic versions (`"v0.0.2"` > `"0.0.1"`).
 pub(crate) fn default_quick_reply_items() -> Vec<String> {
@@ -1658,8 +1655,8 @@ pub fn is_newer_semver(remote: &str, current: &str) -> bool {
     crate::updater::is_newer_semver(remote, current)
 }
 
-/// Query GitHub Releases API (`/repos/ctdoteam1110/ctdozlite/releases/latest`) for updates.
-pub async fn check_github_release_cli() -> Result<UpdateCheckResult, String> {
+/// Share Rusla's release channel with the GUI, including the empty-repository case.
+pub async fn check_github_release_cli() -> Result<Option<UpdateCheckResult>, String> {
     worker::fetch_github_latest_release(AppSettings::read_receive_beta_from_disk()).await
 }
 
@@ -1830,48 +1827,6 @@ fn settings_default_true() -> bool {
     true
 }
 
-/// Rule lọc của 1 Chat Folder (WaveA3, Telegram-style).
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-pub(crate) struct ChatFolder {
-    /// Tên hiển thị (duy nhất, trim).
-    pub name: String,
-    /// Lọc theo nhãn phân loại (thread_labels). Rỗng = mọi nhãn.
-    pub labels: Vec<String>,
-    /// Chỉ thread 1-1 (cá nhân).
-    pub only_direct: bool,
-    /// Chỉ nhóm.
-    pub only_groups: bool,
-    /// Chỉ thread có tin chưa đọc.
-    pub only_unread: bool,
-    /// Gán tay theo thread id (chuột phải → thêm/bỏ).
-    pub thread_ids: Vec<String>,
-}
-
-impl ChatFolder {
-    /// `true` khi folder không có rule nào (hiện tất cả như tab Tất cả).
-    pub fn is_empty_rule(&self) -> bool {
-        self.labels.is_empty()
-            && self.thread_ids.is_empty()
-            && !self.only_direct
-            && !self.only_groups
-            && !self.only_unread
-    }
-
-    pub(crate) fn matches_label(
-        &self,
-        thread_id: &str,
-        labels: &HashMap<String, String>,
-    ) -> bool {
-        if self.labels.is_empty() {
-            return true;
-        }
-        labels
-            .get(thread_id)
-            .is_some_and(|l| self.labels.iter().any(|x| x == l))
-    }
-}
-
 /// Tin đang sửa (WaveA3): editor mở với text cũ; Enter = recall cũ + gửi mới.
 #[derive(Debug, Clone)]
 pub(crate) struct EditingMessage {
@@ -1939,18 +1894,18 @@ pub fn format_windows_tray_notification(
     match mode {
         TrayBubbleMode::Off => None,
         TrayBubbleMode::Simple => Some((
-            "ctdozlite".to_string(),
+            APP_NAME.to_string(),
             format_simple_tray_notification(unread_count),
         )),
         TrayBubbleMode::Full => {
             if mask_notifications {
                 Some((
-                    "ctdozlite".to_string(),
+                    APP_NAME.to_string(),
                     tray_notification_body(true, fallback_body).to_string(),
                 ))
             } else if let Some((title, body)) = latest_banner {
                 let clean_title = if title.trim().is_empty() {
-                    "ctdozlite"
+                    APP_NAME
                 } else {
                     title.trim()
                 };
@@ -1961,7 +1916,7 @@ pub fn format_windows_tray_notification(
                 };
                 Some((clean_title.to_string(), clean_body.to_string()))
             } else {
-                Some(("ctdozlite".to_string(), fallback_body.to_string()))
+                Some((APP_NAME.to_string(), fallback_body.to_string()))
             }
         }
     }
@@ -2796,6 +2751,7 @@ pub struct ZaloGuiApp {
     llm_test_result: Option<String>,
     llm_test_pending: bool,
     profile_menu_open: bool,
+    profile_btn_rect: Rect,
     sync_popover_open: bool,
     sync_btn_rect: Option<Rect>,
     /// "Xoá dữ liệu tin nhắn cục bộ" is pending confirmation (#21).
@@ -2837,6 +2793,7 @@ pub struct ZaloGuiApp {
     pending_texture_uploads: VecDeque<(String, PendingTextureUpload)>,
     emoji_textures: HashMap<String, TextureHandle>,
     app_logo_texture: Option<TextureHandle>,
+    login_art: Option<LoginArt>,
     sticker_store_packs: Vec<crate::chat::StickerPackInfo>,
     sticker_store_loading: bool,
     sticker_store_attempted: bool,
@@ -3320,6 +3277,7 @@ impl ZaloGuiApp {
             llm_test_result: None,
             llm_test_pending: false,
             profile_menu_open: false,
+            profile_btn_rect: Rect::NOTHING,
             sync_popover_open: false,
             sync_btn_rect: None,
             wipe_confirm_open: false,
@@ -3353,6 +3311,7 @@ impl ZaloGuiApp {
             pending_texture_uploads: VecDeque::new(),
             emoji_textures: load_default_emoji_textures(&cc.egui_ctx),
             app_logo_texture: load_app_logo_texture(&cc.egui_ctx),
+            login_art: None,
             sticker_store_packs: Vec::new(),
             sticker_store_loading: false,
             sticker_store_attempted: false,
@@ -4171,13 +4130,13 @@ fn push_thread_chat_notification(
             let simple_body = format_simple_tray_notification(unread_count);
             *incoming_popup = Some(IncomingPopupState::new(
                 thread.id.clone(),
-                "ctdozlite".to_string(),
+                APP_NAME.to_string(),
                 simple_body.clone(),
                 None,
                 thread.is_group,
                 unread_count,
             ));
-            chat_banners.push(("ctdozlite".to_string(), simple_body, None));
+            chat_banners.push((APP_NAME.to_string(), simple_body, None));
         }
         TrayBubbleMode::Full => {
             let (sender_label, preview_short) = format_incoming_notification_text(
@@ -5059,9 +5018,9 @@ impl ZaloGuiApp {
             &self.settings.split_priority_inbox_by_uin,
         );
         self.archived_ui_rev = self.archived_ui_rev.wrapping_add(1);
-        if self.thread_filter == ThreadFilter::Other {
-            self.thread_filter = ThreadFilter::All;
-        }
+        self.folder_modal_open = false;
+        self.search_query.clear();
+        self.thread_filter = ThreadFilter::All;
         self.thread_list_cache = None;
     }
 
@@ -5431,13 +5390,7 @@ impl ZaloGuiApp {
             });
         }
         self.maybe_send_seen_receipt(self.selected_thread_index);
-        let total_unread: usize = self.unread_counts.values().sum();
-        let title = if total_unread > 0 {
-            format!("({total_unread}) ctdozlite")
-        } else {
-            "ctdozlite".to_string()
-        };
-        ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+        set_unread_title(ctx, self.unread_counts.values().sum());
     }
 
     /// Drops any pending non-call texture uploads and unblocks their keys in `loading_stickers`.
@@ -6450,13 +6403,7 @@ impl ZaloGuiApp {
                             }
                         }
                         if notify || (parked && unread_changed) {
-                            let total_unread: usize = self.unread_counts.values().sum();
-                            let title = if total_unread > 0 {
-                                format!("({total_unread}) ctdozlite")
-                            } else {
-                                "ctdozlite".to_string()
-                            };
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+                            set_unread_title(ctx, self.unread_counts.values().sum());
                         }
                         crate::chat::deduplicate_threads(&mut self.threads, Some(&live_ids));
                         // Restore selected thread by exact `id` first so contacts sharing the
@@ -7139,7 +7086,7 @@ impl ZaloGuiApp {
                                 if let Some((tid, _, _, is_grp, _)) = masked_reactions.last() {
                                     self.incoming_popup = Some(IncomingPopupState::new(
                                         tid.clone(),
-                                        "ctdozlite".to_string(),
+                                        APP_NAME.to_string(),
                                         simple_body.clone(),
                                         None,
                                         *is_grp,
@@ -7148,7 +7095,7 @@ impl ZaloGuiApp {
                                     ctx.request_repaint();
                                 }
                                 #[cfg(not(target_os = "windows"))]
-                                crate::os_notify::notify("ctdozlite", &simple_body);
+                                crate::os_notify::notify(APP_NAME, &simple_body);
                             }
                             TrayBubbleMode::Full => {
                                 #[cfg(target_os = "windows")]
@@ -7480,13 +7427,7 @@ impl ZaloGuiApp {
                             }
                         }
                     }
-                    let total_unread: usize = self.unread_counts.values().sum();
-                    let title = if total_unread > 0 {
-                        format!("({total_unread}) ctdozlite")
-                    } else {
-                        "ctdozlite".to_string()
-                    };
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+                    set_unread_title(ctx, self.unread_counts.values().sum());
                     ctx.request_repaint();
                 }
                 GuiEvent::StickerImageReady { key, image } => {
@@ -8213,10 +8154,17 @@ impl ZaloGuiApp {
                 GuiEvent::UpdateCheckFinished { result, silent } => {
                     self.update_checking = false;
                     match result {
-                        Ok(info) => {
+                        Ok(None) => {
+                            self.update_info = None;
+                            self.update_status = crate::updater::NO_RELEASE.into();
+                            if !silent {
+                                self.show_toast(crate::updater::NO_RELEASE);
+                            }
+                        }
+                        Ok(Some(info)) => {
                             if info.has_update {
                                 let msg = format!(
-                                    "🚀 Có bản cập nhật mới v{} trên GitHub (hiện tại: v{})",
+                                    "🚀 Đã có Rusla v{} trên GitHub (hiện tại: v{})",
                                     info.latest_version, info.current_version
                                 );
                                 self.update_status = msg.clone();
@@ -8278,8 +8226,13 @@ impl ZaloGuiApp {
                 GuiEvent::UpdateAppliedAndRestarting(ver) => {
                     self.update_downloading = false;
                     self.show_toast(format!("✅ Đã cập nhật lên v{ver} — Đang khởi động lại…"));
-                    self.allow_quit = true;
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    #[cfg(windows)]
+                    self.begin_windows_quit(ctx);
+                    #[cfg(not(windows))]
+                    {
+                        self.allow_quit = true;
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
                 }
                 GuiEvent::SocialProfileLoaded(res) => {
                     self.feed_loading_profile = false;
@@ -9622,6 +9575,7 @@ impl ZaloGuiApp {
             #[cfg(windows)]
             self.render_toast_overlay(ctx, &pal);
         } else {
+            self.login_art = None;
             self.mark_active_thread_read_if_focused(ctx);
             self.render_app_lock_setup_modal(ctx, &pal);
             self.render_chat_workspace(ctx, &pal);
@@ -9973,37 +9927,20 @@ impl ZaloGuiApp {
                 let mut buttons_left_x = bar_rect.right();
 
                 ui.horizontal_centered(|ui| {
-                    let (logo_rect, _) =
-                        ui.allocate_exact_size(Vec2::new(20.0, 20.0), Sense::hover());
-                    if let Some(tex) = &self.app_logo_texture {
-                        ui.painter().image(
-                            tex.id(),
-                            logo_rect,
-                            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                            Color32::WHITE,
-                        );
-                    } else {
-                        ui.painter()
-                            .rect_filled(logo_rect, Rounding::same(5.0), pal.primary);
+                    if !self.is_logged_in || self.app_locked {
+                        if let Some(tex) = &self.app_logo_texture {
+                            ui.image((tex.id(), Vec2::splat(20.0)));
+                        }
                     }
 
-                    ui.add_space(6.0);
                     ui.label(
-                        RichText::new("ctdozlite")
+                        RichText::new(APP_NAME)
                             .color(pal.text_primary)
-                            .size(13.5)
-                            .strong(),
-                    );
+                            .font(FontId::new(14.0, font_family_semibold())),
+                    )
+                    .on_hover_text(concat!("Rusla v", env!("CARGO_PKG_VERSION")));
 
                     let compact_title_bar = bar_rect.width() < 560.0;
-                    if !compact_title_bar {
-                        ui.add_space(4.0);
-                        ui.label(
-                            RichText::new(format!("v{}", env!("CARGO_PKG_VERSION")))
-                                .color(pal.text_secondary)
-                                .size(11.5),
-                        );
-                    }
 
                     if title_bar_shows_user_name(
                         compact_title_bar,
@@ -10500,18 +10437,17 @@ pub fn compute_login_layout(avail_w: f32, avail_h: f32) -> LoginLayoutMetrics {
     } else {
         360.0
     };
-    let two_column = w >= 740.0;
+    let two_column = w >= 740.0 && h >= 430.0;
     if two_column {
-        let max_shell = (w - 48.0).max(320.0);
-        let shell_w = max_shell.min(820.0).max(660.0_f32.min(max_shell));
-        let left_w = (shell_w * 0.45).round().max(260.0);
+        let shell_w = (w - 48.0).min(774.0);
+        let left_w = (shell_w * 0.49).round();
         let right_w = (shell_w - left_w - 1.0).max(280.0);
         let pane_pad_x = if shell_w < 740.0 { 22.0 } else { 28.0 };
         let pane_pad_y = 26.0;
         let right_inner_w = (right_w - pane_pad_x * 2.0).max(180.0);
-        let qr_box_side = (right_inner_w - 16.0).min(244.0).max(176.0);
+        let qr_box_side = (right_inner_w - 16.0).min(h - 246.0).clamp(176.0, 212.0);
         let qr_img_side = (qr_box_side - 24.0).max(152.0);
-        let top_pad = ((h - 470.0) * 0.42).max(18.0);
+        let top_pad = ((h - 478.0) * 0.5).max(18.0);
         LoginLayoutMetrics {
             two_column: true,
             shell_w,
@@ -10528,11 +10464,11 @@ pub fn compute_login_layout(avail_w: f32, avail_h: f32) -> LoginLayoutMetrics {
         let max_shell = (w - outer_margin).max(180.0);
         let shell_w = max_shell.min(420.0);
         let pane_pad_x = if shell_w < 340.0 { 16.0 } else { 24.0 };
-        let pane_pad_y = 20.0;
+        let pane_pad_y = if h < 490.0 { 12.0 } else { 20.0 };
         let inner_w = (shell_w - pane_pad_x * 2.0).max(140.0);
-        let qr_box_side = (inner_w - 8.0).min(244.0).max(140.0);
+        let qr_box_side = (inner_w - 8.0).min(h - 166.0).clamp(140.0, 212.0);
         let qr_img_side = (qr_box_side - 24.0).max(116.0);
-        let top_pad = ((h - 520.0) * 0.30).max(14.0);
+        let top_pad = ((h - 498.0) * 0.5).max(14.0);
         LoginLayoutMetrics {
             two_column: false,
             shell_w,
@@ -10551,13 +10487,25 @@ impl ZaloGuiApp {
     fn render_login_screen(&mut self, ui: &mut egui::Ui, pal: &ThemePalette) {
         let saved = crate::account_manager::list_saved_accounts(&self.user_uin);
         let adding_account = self.pending_add_account_uin.is_some();
+        let viewport = ui.available_rect_before_wrap();
+        let art = self.login_art.get_or_insert_with(|| LoginArt::load(ui.ctx()));
+        if let Some(sky) = &art.sky {
+            let [w, h] = sky.size();
+            let uv = cover_uv_for(w as f32, h as f32, viewport.aspect_ratio());
+            ui.painter().image(sky.id(), viewport, uv, Color32::WHITE);
+        }
+        let shadow = egui::epaint::Shadow {
+            offset: Vec2::new(0.0, 14.0),
+            blur: 38.0,
+            spread: 3.0,
+            color: Color32::from_black_alpha(88),
+        };
         egui::ScrollArea::vertical()
             .id_salt("login_screen_scroll")
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 let avail_w = ui.available_width();
-                let avail_h = ui.available_height();
-                let metrics = compute_login_layout(avail_w, avail_h);
+                let metrics = compute_login_layout(avail_w, viewport.height());
                 let side_pad = ((avail_w - metrics.shell_w) * 0.5).max(0.0);
                 let base_spacing_x = ui.spacing().item_spacing.x;
 
@@ -10567,6 +10515,7 @@ impl ZaloGuiApp {
                         ui.spacing_mut().item_spacing.x = 0.0;
                         ui.add_space(side_pad);
 
+                        let shadow_idx = ui.painter().add(egui::Shape::Noop);
                         let left_bg_idx = ui.painter().add(egui::Shape::Noop);
                         let right_bg_idx = ui.painter().add(egui::Shape::Noop);
                         let split_resp = ui
@@ -10616,6 +10565,7 @@ impl ZaloGuiApp {
                                                         - metrics.pane_pad_x * 2.0)
                                                         .max(180.0);
                                                     ui.set_width(right_inner_w);
+                                                    ui.set_min_height(426.0);
                                                     self.render_login_auth_pane(
                                                         ui,
                                                         pal,
@@ -10630,6 +10580,7 @@ impl ZaloGuiApp {
                             .response;
 
                         let outer_rect = split_resp.rect;
+                        ui.painter().set(shadow_idx, shadow.as_shape(outer_rect, 16.0));
                         let split_x = (outer_rect.left() + metrics.left_w).round();
                         let left_rect = Rect::from_min_max(
                             outer_rect.min,
@@ -10644,8 +10595,8 @@ impl ZaloGuiApp {
                             egui::Shape::rect_filled(
                                 left_rect,
                                 Rounding {
-                                    nw: 12.0,
-                                    sw: 12.0,
+                                    nw: 16.0,
+                                    sw: 16.0,
                                     ne: 0.0,
                                     se: 0.0,
                                 },
@@ -10659,10 +10610,10 @@ impl ZaloGuiApp {
                                 Rounding {
                                     nw: 0.0,
                                     sw: 0.0,
-                                    ne: 12.0,
-                                    se: 12.0,
+                                    ne: 16.0,
+                                    se: 16.0,
                                 },
-                                pal.bg_elevated,
+                                pal.bg_chat_canvas,
                             ),
                         );
                         ui.painter().line_segment(
@@ -10674,8 +10625,8 @@ impl ZaloGuiApp {
                         );
                         ui.painter().rect_stroke(
                             outer_rect,
-                            Rounding::same(12.0),
-                            Stroke::new(1.0_f32, pal.border),
+                            Rounding::same(16.0),
+                            Stroke::new(1.0_f32, Color32::from_white_alpha(32)),
                         );
                     });
                 } else {
@@ -10684,9 +10635,9 @@ impl ZaloGuiApp {
                         ui.add_space(side_pad);
 
                         egui::Frame::none()
-                            .fill(pal.bg_elevated)
-                            .rounding(Rounding::same(12.0))
-                            .stroke(Stroke::new(1.0_f32, pal.border))
+                            .fill(pal.bg_chat_canvas)
+                            .rounding(Rounding::same(16.0))
+                            .shadow(shadow)
                             .inner_margin(Margin::symmetric(
                                 metrics.pane_pad_x,
                                 metrics.pane_pad_y,
@@ -10697,48 +10648,29 @@ impl ZaloGuiApp {
                                     (metrics.shell_w - metrics.pane_pad_x * 2.0).max(140.0);
                                 ui.set_width(inner_w);
                                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                                    ui.horizontal(|ui| {
-                                        if let Some(tex) = &self.app_logo_texture {
-                                            ui.image((tex.id(), Vec2::new(36.0, 36.0)));
-                                            ui.add_space(10.0);
-                                        }
-                                        ui.vertical(|ui| {
-                                            ui.label(
-                                                RichText::new(if adding_account {
-                                                    "Thêm tài khoản Zalo"
+                                    if viewport.height() >= 490.0 || adding_account {
+                                        ui.horizontal(|ui| {
+                                            if let Some(tex) = &self.app_logo_texture {
+                                                ui.image((tex.id(), Vec2::splat(36.0)));
+                                            }
+                                            ui.vertical(|ui| {
+                                                let (title, subtitle) = if adding_account {
+                                                    ("Thêm tài khoản Zalo", "Tài khoản hiện tại vẫn được giữ nguyên")
                                                 } else {
-                                                    "ctdozlite"
-                                                })
-                                                .font(FontId::new(
-                                                    17.0,
-                                                    crate::gui::theme::font_family_semibold(),
-                                                ))
-                                                .color(pal.text_primary),
-                                            );
-                                            ui.label(
-                                                RichText::new(if adding_account {
-                                                    "Tài khoản hiện tại vẫn được giữ nguyên"
-                                                } else {
-                                                    "Nhẹ, bảo mật và đồng bộ thời gian thực"
-                                                })
-                                                .size(12.0)
-                                                .color(pal.text_secondary),
-                                            );
+                                                    (APP_NAME, "Đăng nhập bằng tài khoản Zalo")
+                                                };
+                                                ui.label(
+                                                    RichText::new(title)
+                                                        .font(FontId::new(17.0, font_family_semibold()))
+                                                        .color(pal.text_primary),
+                                                );
+                                                ui.label(RichText::new(subtitle).size(12.0).color(pal.text_secondary));
+                                            });
                                         });
-                                    });
-                                    ui.add_space(12.0);
-                                    let (div_rect, _) = ui.allocate_exact_size(
-                                        Vec2::new(inner_w, 1.0),
-                                        Sense::hover(),
-                                    );
-                                    ui.painter().line_segment(
-                                        [
-                                            Pos2::new(div_rect.left(), div_rect.center().y),
-                                            Pos2::new(div_rect.right(), div_rect.center().y),
-                                        ],
-                                        Stroke::new(1.0_f32, pal.border),
-                                    );
-                                    ui.add_space(14.0);
+                                        ui.add_space(10.0);
+                                        ui.separator();
+                                        ui.add_space(10.0);
+                                    }
 
                                     self.render_login_auth_pane(ui, pal, metrics, inner_w);
 
@@ -10776,7 +10708,9 @@ impl ZaloGuiApp {
                     });
                 }
 
-                ui.add_space(24.0);
+                if viewport.height() >= 490.0 {
+                    ui.add_space(14.0);
+                }
             });
     }
 
@@ -10792,57 +10726,42 @@ impl ZaloGuiApp {
             let pane_top = ui.cursor().top();
             ui.horizontal(|ui| {
                 if let Some(tex) = &self.app_logo_texture {
-                    ui.image((tex.id(), Vec2::new(44.0, 44.0)));
-                    ui.add_space(10.0);
+                    ui.image((tex.id(), Vec2::splat(36.0)));
+                    ui.add_space(2.0);
                 }
-                ui.vertical(|ui| {
-                    ui.label(
-                        RichText::new("ctdozlite")
-                            .font(FontId::new(16.5, crate::gui::theme::font_family_semibold()))
-                            .color(pal.text_primary),
-                    );
-                    ui.label(
-                        RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
-                            .size(11.5)
-                            .color(pal.text_muted),
-                    );
-                });
+                ui.label(
+                    RichText::new(APP_NAME)
+                        .font(FontId::new(23.0, font_family_semibold()))
+                        .color(pal.text_primary),
+                );
             });
 
-            ui.add_space(18.0);
+            if saved.is_empty() && !adding_account {
+                if let Some(cat) = self.login_art.as_ref().and_then(|art| art.mascot.as_ref()) {
+                    ui.add_space(10.0);
+                    ui.vertical_centered(|ui| {
+                        let w = inner_w.min(284.0);
+                        ui.image((cat.id(), Vec2::new(w, w * 0.5)));
+                    });
+                }
+            }
+            ui.add_space(14.0);
             ui.label(
                 RichText::new(if adding_account {
                     "Thêm tài khoản Zalo"
+                } else if !saved.is_empty() {
+                    "Mừng bạn trở lại!"
                 } else {
-                    "Đăng nhập"
+                    "Chào mừng bạn!"
                 })
-                .font(FontId::new(21.0, crate::gui::theme::font_family_semibold()))
+                .font(FontId::new(22.0, font_family_semibold()))
                 .color(pal.text_primary),
             );
-            ui.add_space(5.0);
-            ui.add(
-                egui::Label::new(
-                    RichText::new(if adding_account {
-                        "Tài khoản hiện tại vẫn được giữ nguyên phiên hoạt động."
-                    } else {
-                        "Nhẹ, bảo mật và đồng bộ tin nhắn thời gian thực."
-                    })
-                    .size(13.0)
-                    .color(pal.text_secondary),
-                )
-                .wrap(),
-            );
-
-            ui.add_space(16.0);
-            let (div_rect, _) = ui.allocate_exact_size(Vec2::new(inner_w, 1.0), Sense::hover());
-            ui.painter().line_segment(
-                [
-                    Pos2::new(div_rect.left(), div_rect.center().y),
-                    Pos2::new(div_rect.right(), div_rect.center().y),
-                ],
-                Stroke::new(1.0_f32, pal.border),
-            );
-            ui.add_space(16.0);
+            if adding_account {
+                ui.label(RichText::new("Tài khoản hiện tại vẫn được giữ đăng nhập.")
+                    .size(13.0).color(pal.text_secondary));
+            }
+            ui.add_space(11.0);
 
             if !saved.is_empty() {
                 self.render_saved_accounts_on_login(ui, pal, saved, inner_w, true);
@@ -10856,7 +10775,7 @@ impl ZaloGuiApp {
             }
 
             let used_h = (ui.cursor().top() - pane_top).max(0.0);
-            ui.add_space((336.0 - used_h).max(18.0));
+            ui.add_space((402.0 - used_h).max(12.0));
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new(lucide::LOCK)
@@ -10866,7 +10785,7 @@ impl ZaloGuiApp {
                 ui.add_space(4.0);
                 ui.add(
                     egui::Label::new(
-                        RichText::new("Phiên đăng nhập lưu riêng trên thiết bị này")
+                        RichText::new("Phiên đăng nhập được lưu trên máy này")
                             .size(11.5)
                             .color(pal.text_muted),
                     )
@@ -10877,35 +10796,24 @@ impl ZaloGuiApp {
     }
 
     fn render_login_quick_guide(&self, ui: &mut egui::Ui, pal: &ThemePalette, inner_w: f32) {
-        let heading = match self.login_tab {
-            LoginTab::QrCode => "Cách đăng nhập nhanh",
-            LoginTab::Password => "Bảo mật phiên cục bộ",
-        };
-        ui.label(
-            RichText::new(heading)
-                .font(FontId::new(12.5, crate::gui::theme::font_family_semibold()))
-                .color(pal.text_primary),
-        );
-        ui.add_space(10.0);
-
         let items: [(&str, &str); 3] = match self.login_tab {
             LoginTab::QrCode => [
-                ("1", "Mở ứng dụng Zalo trên điện thoại."),
-                ("2", "Chọn biểu tượng quét mã QR ở thanh tìm kiếm."),
-                ("3", "Hướng camera vào mã QR bên phải và xác nhận."),
+                ("1", "Mở Zalo trên điện thoại."),
+                ("2", "Chọn biểu tượng QR ở thanh tìm kiếm."),
+                ("3", "Quét mã bên phải và xác nhận đăng nhập."),
             ],
             LoginTab::Password => [
                 (
                     lucide::SHIELD_CHECK,
-                    "Khóa phiên lưu mã hóa cục bộ trên máy này.",
+                    "Khóa phiên được mã hóa trên máy này.",
                 ),
                 (
                     lucide::CLOUD,
-                    "Đồng bộ tin nhắn, media và nhóm thời gian thực.",
+                    "Đồng bộ tin nhắn, hình ảnh và nhóm.",
                 ),
                 (
                     lucide::LOCK,
-                    "Mật khẩu chỉ gửi xác thực, không lưu dạng văn bản.",
+                    "Rusla không lưu mật khẩu dạng văn bản.",
                 ),
             ],
         };
@@ -10915,16 +10823,7 @@ impl ZaloGuiApp {
                 ui.set_width(inner_w);
                 let (badge_rect, _) =
                     ui.allocate_exact_size(Vec2::splat(22.0), Sense::hover());
-                ui.painter().rect_filled(
-                    badge_rect,
-                    Rounding::same(6.0),
-                    pal.bg_elevated,
-                );
-                ui.painter().rect_stroke(
-                    badge_rect,
-                    Rounding::same(6.0),
-                    Stroke::new(1.0_f32, pal.border),
-                );
+                ui.painter().circle_filled(badge_rect.center(), 11.0, pal.soft_tint(pal.primary));
                 ui.painter().text(
                     badge_rect.center(),
                     egui::Align2::CENTER_CENTER,
@@ -10937,9 +10836,9 @@ impl ZaloGuiApp {
                         },
                         crate::gui::theme::font_family_semibold(),
                     ),
-                    pal.text_secondary,
+                    pal.primary_hover,
                 );
-                ui.add_space(8.0);
+                ui.add_space(3.0);
                 ui.add(
                     egui::Label::new(
                         RichText::new(*text)
@@ -10950,7 +10849,7 @@ impl ZaloGuiApp {
                 );
             });
             if idx + 1 < items.len() {
-                ui.add_space(9.0);
+                ui.add_space(7.0);
             }
         }
     }
@@ -10990,6 +10889,17 @@ impl ZaloGuiApp {
         metrics: LoginLayoutMetrics,
         inner_w: f32,
     ) {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        if metrics.two_column {
+            ui.vertical_centered(|ui| {
+                ui.label(
+                    RichText::new("Đăng nhập Zalo")
+                        .font(FontId::new(21.0, font_family_semibold()))
+                        .color(pal.text_primary),
+                );
+            });
+            ui.add_space(12.0);
+        }
         egui::Frame::none()
             .fill(pal.bg_input_track)
             .rounding(Rounding::same(11.0))
@@ -11047,7 +10957,8 @@ impl ZaloGuiApp {
                 }
             });
 
-        ui.add_space(18.0);
+        let compact_qr = metrics.qr_box_side < 212.0;
+        ui.add_space(if compact_qr { 6.0 } else { 14.0 });
 
         match self.login_tab {
             LoginTab::QrCode => {
@@ -11074,27 +10985,30 @@ impl ZaloGuiApp {
                     match self.qr_state {
                         QrVisualState::Ready if self.qr_texture.is_some() => {
                             if let Some(tex) = &self.qr_texture {
-                                egui::Frame::none()
-                                    .fill(Color32::WHITE)
-                                    .rounding(Rounding::same(12.0))
-                                    .stroke(Stroke::new(1.0_f32, pal.border))
-                                    .inner_margin(Margin::same(12.0))
-                                    .show(ui, |ui| {
-                                        ui.image((tex.id(), Vec2::splat(metrics.qr_img_side)));
-                                    });
+                                let (square, _) = ui.allocate_exact_size(
+                                    Vec2::splat(metrics.qr_box_side), Sense::hover(),
+                                );
+                                ui.painter().rect_filled(square, 12.0, Color32::WHITE);
+                                ui.painter().image(
+                                    tex.id(),
+                                    Rect::from_center_size(square.center(), Vec2::splat(metrics.qr_img_side)),
+                                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                    Color32::WHITE,
+                                );
                             }
 
-                            ui.add_space(12.0);
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(&self.qr_status)
-                                        .color(pal.text_secondary)
-                                        .size(12.5),
-                                )
-                                .wrap(),
-                            );
+                            ui.add_space(if compact_qr { 2.0 } else { 9.0 });
+                            if !compact_qr || remaining_secs.is_none() {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&self.qr_status)
+                                            .color(pal.text_secondary)
+                                            .size(12.5),
+                                    )
+                                    .wrap(),
+                                );
+                            }
                             if let Some(rem) = remaining_secs {
-                                ui.add_space(4.0);
                                 let label_col = if rem <= 20 {
                                     pal.danger_text
                                 } else {
@@ -11102,24 +11016,25 @@ impl ZaloGuiApp {
                                 };
                                 ui.label(
                                     RichText::new(format!(
-                                        "{}  Hiệu lực còn {}",
+                                        "{}  {} {}",
                                         lucide::CLOCK,
+                                        if compact_qr { "Quét bằng Zalo ·" } else { "Hiệu lực còn" },
                                         format_qr_remaining(rem)
                                     ))
                                     .size(11.5)
                                     .color(label_col),
                                 );
                             }
-                            ui.add_space(12.0);
+                            ui.add_space(if compact_qr { 2.0 } else { 8.0 });
                             let refresh_btn = egui::Button::new(
                                 RichText::new(format!("{}  Làm mới mã QR", lucide::REFRESH))
                                     .size(13.0)
-                                    .color(pal.text_primary),
+                                    .color(pal.primary_hover),
                             )
-                            .fill(pal.bg_input)
-                            .stroke(Stroke::new(1.0_f32, pal.border))
+                            .fill(pal.soft_tint(pal.primary))
+                            .stroke(Stroke::NONE)
                             .rounding(Rounding::same(8.0))
-                            .min_size(Vec2::new(inner_w.min(220.0), 36.0));
+                            .min_size(Vec2::new(metrics.qr_box_side, 36.0));
                             if ui
                                 .add_enabled(!self.login_in_progress, refresh_btn)
                                 .on_hover_cursor(CursorIcon::PointingHand)
@@ -11520,7 +11435,7 @@ impl ZaloGuiApp {
                     .min_size(Vec2::new(inner_w, 38.0));
 
                     if ui
-                        .add_enabled(!self.login_in_progress, btn)
+                        .vertical_centered(|ui| ui.add_enabled(!self.login_in_progress, btn)).inner
                         .on_hover_cursor(CursorIcon::PointingHand)
                         .clicked()
                     {
@@ -11609,7 +11524,7 @@ impl ZaloGuiApp {
                     {
                         self.incoming_popup = Some(IncomingPopupState::new(
                             String::new(),
-                            "ctdozlite".to_string(),
+                            APP_NAME.to_string(),
                             simple_body,
                             None,
                             false,
@@ -11617,7 +11532,7 @@ impl ZaloGuiApp {
                         ));
                     }
                     #[cfg(not(target_os = "windows"))]
-                    crate::os_notify::notify("ctdozlite", &simple_body);
+                    crate::os_notify::notify(APP_NAME, &simple_body);
                 }
                 TrayBubbleMode::Full => {
                     #[cfg(target_os = "windows")]
@@ -12400,11 +12315,11 @@ mod tray_bubble_tests {
             &mut banners,
         );
         let p = popup.expect("simple mode should populate popup");
-        assert_eq!(p.sender_name, "ctdozlite");
+        assert_eq!(p.sender_name, "Rusla");
         assert_eq!(p.preview_text, "Có 3 tin nhắn mới");
         assert_eq!(
             banners,
-            vec![("ctdozlite".to_string(), "Có 3 tin nhắn mới".to_string(), None)]
+            vec![("Rusla".to_string(), "Có 3 tin nhắn mới".to_string(), None)]
         );
 
         // Full mode preserves sender and preview text.

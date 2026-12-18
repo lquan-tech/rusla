@@ -1,4 +1,4 @@
-#define MyAppName "ctdozlite"
+#define MyAppName "Rusla"
 ; Sentinel default: CI injects the real version from Cargo.toml at build time via
 ;   iscc /DMyAppVersion=<version> packaging/windows/installer.iss
 ; A local build without that flag intentionally gets 0.0.0 instead of a stale version.
@@ -8,25 +8,25 @@
 #ifndef MyAppNumericVersion
 #define MyAppNumericVersion MyAppVersion
 #endif
-#define MyAppPublisher "ctdoteam1110"
-#define MyAppURL "https://github.com/ctdoteam1110/ctdozlite"
-#define MyAppExeName "ctdozlite.exe"
+#define MyAppPublisher "lquan-tech"
+#define MyAppURL "https://github.com/lquan-tech/rusla"
+#define MyAppExeName "Rusla.exe"
 
 [Setup]
-AppId={{8F4E2D1A-9C3B-4E7F-A6D5-1B2C3D4E5F60}
+AppId={{2BB39F6E-9833-42C5-A43D-3C2CEDBB28A2}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
-AppUpdatesURL={#MyAppURL}
+AppUpdatesURL={#MyAppURL}/releases
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\..\dist
-OutputBaseFilename=ctdozlite-setup-windows-x86_64
+OutputBaseFilename=Rusla-setup-windows-x86_64
 SetupIconFile=..\..\src\assets\app_icon.ico
 ; Use standard ZIP/DEFLATE non-solid packaging instead of solid LZMA2 streams and
 ; embed complete PE VersionInfo metadata so unsigned Inno Setup installers do not
@@ -36,7 +36,7 @@ SolidCompression=no
 SignedUninstaller=no
 VersionInfoVersion={#MyAppNumericVersion}.0
 VersionInfoCompany={#MyAppPublisher}
-VersionInfoDescription=ctdozlite Native Desktop Client Installer
+VersionInfoDescription=Rusla Native Desktop Client Installer
 VersionInfoTextVersion={#MyAppVersion}
 VersionInfoProductName={#MyAppName}
 VersionInfoProductVersion={#MyAppNumericVersion}.0
@@ -52,8 +52,10 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\target\release\ctdozlite.exe"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\LICENSE-MIT"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--gui"; WorkingDir: "{app}"

@@ -1,9 +1,19 @@
 # Changelog
 
-Mọi thay đổi đáng chú ý của `ctdozlite` được ghi nhận tại tệp này theo chuẩn [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và [Semantic Versioning](https://semver.org/).
+Lịch sử phát hành Rusla và các phiên bản kế thừa từ `ctdozlite` theo chuẩn [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và [Semantic Versioning](https://semver.org/).
 Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes](docs/adr/0003-changelog-policy.md).
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-19
+
+### Rusla cho Windows x64
+
+- Giao diện sáng và tối mới, cột trò chuyện bên trái và khung soạn tin có thể mở rộng.
+- Kéo thả các cuộc trò chuyện cá nhân vào thư mục, đổi tên và theo dõi tổng số tin chưa đọc. Thư mục lưu riêng theo từng tài khoản.
+- Kiểm tra bản cập nhật từ `lquan-tech/rusla` khi mở ứng dụng và mỗi 30 phút. Chọn **Cài Rusla** để xác minh SHA-256, thay tệp và khởi động lại.
+
+Rusla phát triển từ [ctdoteam1110/ctdozlite](https://github.com/ctdoteam1110/ctdozlite), theo [MIT](https://github.com/lquan-tech/rusla/blob/v0.2.0/LICENSE-MIT) hoặc [Apache-2.0](https://github.com/lquan-tech/rusla/blob/v0.2.0/LICENSE-APACHE).
 
 ## [0.1.9-beta.3] - 2026-12-18
 

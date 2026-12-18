@@ -6,9 +6,105 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use zalo_rust::updater::{
-    download_release, install_release, stage_portable_release, validate_asset_name, DownloadLimits,
-    DownloadRequest, InstallTarget,
+    download_release, install_release, parse_github_release_value, release_endpoints, release_repo,
+    select_best_github_release, stage_portable_release, validate_asset_name, DownloadLimits,
+    DownloadRequest, GitHubReleaseMetadata, InstallTarget,
 };
+
+fn windows_release(value: &serde_json::Value) -> GitHubReleaseMetadata {
+    parse_github_release_value(value, "0.2.0", release_repo(), "windows", "x86_64", false)
+}
+
+#[test]
+fn rusla_channels_and_manifest_use_the_same_fork() {
+    let stable = release_endpoints(false);
+    let beta = release_endpoints(true);
+    let api = "https://api.github.com/repos/lquan-tech/rusla/releases";
+    assert_eq!(stable[0], format!("{api}/latest"));
+    assert!(beta[0].starts_with(&format!("{api}?")));
+    assert_eq!(stable[1], beta[0]);
+    assert_eq!(beta[1], stable[0]);
+    assert_eq!(stable[2], beta[2]);
+    assert_eq!(
+        stable[2],
+        "https://github.com/lquan-tech/rusla/releases/latest/download/latest.json"
+    );
+    assert!(select_best_github_release(&[], false).is_none());
+    let releases = [
+        serde_json::json!({"tag_name":"v0.2.1-beta.1","prerelease":true}),
+        serde_json::json!({"tag_name":"v0.3.0","draft":true}),
+    ];
+    assert!(select_best_github_release(&releases, false).is_none());
+    assert_eq!(
+        select_best_github_release(&releases, true),
+        Some(&releases[0])
+    );
+}
+
+#[test]
+fn rusla_api_and_cdn_choose_the_same_verified_portable_binary() {
+    let base = "https://github.com/lquan-tech/rusla/releases/download/v0.2.1";
+    let url = format!("{base}/Rusla.exe");
+    let sha = "ab".repeat(32);
+    let api = windows_release(&serde_json::json!({
+        "tag_name": "v0.2.1",
+        "html_url": "https://github.com/lquan-tech/rusla/releases/tag/v0.2.1",
+        "assets": [
+            {"name":"Rusla-0.2.1-setup-windows-x86_64.exe",
+             "browser_download_url": format!("{base}/Rusla-0.2.1-setup-windows-x86_64.exe")},
+            {"name":"Rusla.exe", "browser_download_url":url, "digest":format!("sha256:{sha}")},
+            {"name":"SHA256SUMS.txt", "browser_download_url":format!("{base}/SHA256SUMS.txt")}
+        ]
+    }));
+    assert!(api.has_update);
+    assert_eq!(api.asset_name.as_deref(), Some("Rusla.exe"));
+    assert_eq!(api.download_url.as_ref(), Some(&url));
+    assert_eq!(api.expected_sha256.as_ref(), Some(&sha));
+    assert_eq!(api.sha256sums_url, Some(format!("{base}/SHA256SUMS.txt")));
+    for manifest in [
+        serde_json::json!({"version":"0.2.1", "sha256":sha}),
+        serde_json::json!({
+            "repository":"https://github.com/lquan-tech/rusla", "tag_name":"v0.2.1",
+            "release_url":api.html_url,
+            "assets":[{"name":"Rusla.exe", "browser_download_url":url, "sha256":sha}]
+        }),
+    ] {
+        let cdn = windows_release(&manifest);
+        assert!(cdn.has_update);
+        assert_eq!(api.html_url, cdn.html_url);
+        assert_eq!(api.download_url, cdn.download_url);
+        assert_eq!(api.expected_sha256, cdn.expected_sha256);
+    }
+}
+
+#[test]
+fn stale_manifests_cannot_redirect_rusla_updates_or_checksums() {
+    for base in [
+        "https://github.com/ctdoteam1110/ctdozlite/releases/download/v0.2.1",
+        "https://github.com/lquan-tech/rusla/releases/download/v0.2.0",
+        "https://github.com/lquan-tech/rusla-other/releases/download/v0.2.1",
+        "http://github.com/lquan-tech/rusla/releases/download/v0.2.1",
+    ] {
+        let meta = windows_release(&serde_json::json!({
+            "tag_name":"v0.2.1",
+            "assets":[
+                {"name":"Rusla.exe", "browser_download_url":format!("{base}/Rusla.exe")},
+                {"name":"SHA256SUMS.txt", "browser_download_url":format!("{base}/SHA256SUMS.txt")}
+            ]
+        }));
+        assert!(meta.download_url.is_none() && meta.sha256sums_url.is_none());
+    }
+    for invalid in [
+        serde_json::json!({"version":"0.2.1","repository":"https://github.com/ctdoteam1110/ctdozlite"}),
+        serde_json::json!({"version":"0.2.1","release_url":"https://example.invalid/download"}),
+        serde_json::json!({"tag_name":"v0.2.1/../../other"}),
+        serde_json::json!({"tag_name":"v0.2.1","draft":true}),
+    ] {
+        let meta = windows_release(&invalid);
+        assert!(!meta.has_update);
+        assert!(meta.download_url.is_none());
+    }
+}
 
 static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
 

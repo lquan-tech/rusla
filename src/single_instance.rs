@@ -38,6 +38,19 @@ pub enum Acquired {
     AlreadyRunning,
 }
 
+/// Only the freshly installed process waits for the outgoing GUI to flush and release its lock.
+pub fn acquire_after_update(dir: &Path) -> std::io::Result<Acquired> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        match acquire(dir)? {
+            Acquired::AlreadyRunning if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            result => return Ok(result),
+        }
+    }
+}
+
 /// Holds the instance lock (and, on Unix, the bound show-request socket; on Windows, the show
 /// event).
 pub struct InstanceGuard {

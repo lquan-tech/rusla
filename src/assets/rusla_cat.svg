@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="180" viewBox="0 0 360 180">
+  <defs>
+    <linearGradient id="fur" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#dce3ff"/>
+    </linearGradient>
+    <linearGradient id="headset" x2=".6" y2="1">
+      <stop stop-color="#9595ff"/>
+      <stop offset="1" stop-color="#5754ed"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="179" cy="166" rx="126" ry="7" fill="#121128" opacity=".21"/>
+  <g fill="#737bfc">
+    <path d="M33 66l4 11 11 4-11 4-4 11-4-11-11-4 11-4Z"/>
+    <circle cx="76" cy="112" r="4"/>
+    <path d="M289 109l4 10 10 4-10 3-4 11-4-11-10-3 10-4Z"/>
+  </g>
+  <g fill="#63e3c6">
+    <circle cx="91" cy="34" r="3"/><circle cx="328" cy="98" r="3.5"/>
+    <path d="M64 46L67 54 75 57 67 60 64 68 61 60 53 57 61 54Z"/>
+  </g>
+  <g stroke="#24244c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M212 156Q244 152 252 123Q258 106 269 114Q278 120 272 136Q260 166 226 166Z" fill="#d1d6ff"/>
+    <path d="M119 165Q120 118 164 112Q220 101 234 165Z" fill="url(#headset)"/>
+    <path d="M107 93Q108 20 178 20Q249 19 250 93" fill="none" stroke-width="18"/>
+    <path d="M107 93Q108 20 178 20Q249 19 250 93" stroke="#8485ff" fill="none" stroke-width="10"/>
+    <rect x="92" y="76" width="33" height="52" rx="15" fill="url(#headset)"/>
+    <path d="M114 76Q105 48 111 28Q115 14 147 46Q178 35 204 44Q233 15 237 26Q244 42 237 71Q250 86 244 106Q238 139 179 141Q124 141 112 117Q101 97 114 76Z" fill="url(#fur)"/>
+    <path d="M121 58L119 38 136 52ZM218 51L231 37 228 58Z" fill="#ffafc2" stroke="none"/>
+    <path d="M131 80Q136 75 141 79M188 79Q193 74 198 79" fill="none" stroke-width="3"/>
+    <ellipse cx="139" cy="93" rx="4" ry="7" fill="#24244c"/>
+    <path d="M186 93Q193 83 200 93M156 102Q162 110 168 101Q174 109 180 102" fill="none"/>
+    <g fill="#ffa5b9" stroke="none"><ellipse cx="132" cy="106" rx="10" ry="5"/><ellipse cx="202" cy="106" rx="10" ry="5"/></g>
+    <rect x="224" y="70" width="33" height="59" rx="16" fill="url(#headset)" transform="rotate(-6 240 100)"/>
+    <path d="M247 86Q251 99 249 105" stroke="#b7bdff" fill="none"/>
+    <path d="M241 128Q230 134 206 129" fill="none"/>
+    <rect x="190" y="122" width="20" height="11" rx="5" fill="#65edc9"/>
+    <path d="M150 162Q151 144 135 143Q115 140 112 158Q111 166 121 166H145Q150 166 150 162ZM214 162Q215 144 199 143Q179 140 176 158Q175 166 185 166H209Q214 166 214 162Z" fill="url(#fur)"/>
+    <path d="M125 165V158M135 165V160M189 165V158M199 165V160" stroke="#adb5df" stroke-width="3"/>
+  </g>
+  <g transform="rotate(-9 295 48)">
+    <path d="M257 46Q257 23 282 23H307Q332 23 332 46Q332 69 307 69H291L271 81 274 68Q257 65 257 46Z" fill="#71f5d1"/>
+    <g fill="#282868"><circle cx="279" cy="46" r="4"/><circle cx="295" cy="46" r="4"/><circle cx="311" cy="46" r="4"/></g>
+  </g>
+</svg>
