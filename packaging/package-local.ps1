@@ -4,6 +4,7 @@ $ErrorActionPreference = "Stop"
 
 $RootDir = Split-Path -Parent $PSScriptRoot
 $PreviousFlags = $env:CARGO_ENCODED_RUSTFLAGS
+$PreviousCl = $env:CL
 Push-Location $RootDir
 try {
     $MetaJson = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
@@ -23,6 +24,8 @@ try {
     }
     if ($env:USERPROFILE) {
         $Flags += "--remap-path-prefix=$env:USERPROFILE=/build"
+        # The bundled Opus library also embeds __FILE__ in its native assertions.
+        $env:CL = "$PreviousCl /d1trimfile:`"$env:USERPROFILE`"".Trim()
     }
     $Flags += "--remap-path-prefix=$RootDir=/src/rusla"
     $env:CARGO_ENCODED_RUSTFLAGS = $Flags -join [char]31
@@ -46,5 +49,6 @@ try {
     }
 } finally {
     $env:CARGO_ENCODED_RUSTFLAGS = $PreviousFlags
+    $env:CL = $PreviousCl
     Pop-Location
 }
