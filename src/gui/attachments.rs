@@ -32,6 +32,7 @@ pub struct PreparedAttachment {
 /// A file waiting in the composer strip until the user presses Enter.
 pub struct PendingAttachment {
     pub path: PathBuf,
+    pub avatar_for: Option<(egui::Id, String)>,
     /// Original pixel size for images.
     pub dims: Option<(u32, u32)>,
     pub thumb: Option<egui::TextureHandle>,
@@ -309,6 +310,10 @@ pub fn pick_single_file() -> Option<PathBuf> {
     pick_native_files(false, false).into_iter().next()
 }
 
+pub fn pick_single_image() -> Option<PathBuf> {
+    pick_native_files(true, false).into_iter().next()
+}
+
 /// Copied files on the clipboard (Explorer / Finder / file managers), in clipboard order.
 pub fn read_clipboard_file_list() -> Vec<PathBuf> {
     #[cfg(target_os = "windows")]
@@ -498,7 +503,9 @@ fn pick_native_folder() -> Option<PathBuf> {
 /// AppleScript `choose file`, optionally multi-select and image-only. Empty on cancel.
 #[cfg(target_os = "macos")]
 fn pick_native_files(images_only: bool, multi: bool) -> Vec<PathBuf> {
-    let (prompt, of_type) = if images_only {
+    let (prompt, of_type) = if images_only && !multi {
+        ("Chọn ảnh nền trên máy", " of type {\"public.image\"}")
+    } else if images_only {
         (
             "Chọn hình ảnh để gửi qua Zalo",
             " of type {\"public.image\"}",
@@ -558,7 +565,9 @@ fn pick_files_with_helpers(
     if multi {
         zenity_args.extend(["--multiple", "--separator=\n"]);
     }
-    if images_only {
+    if images_only && !multi {
+        zenity_args.push("--file-filter=Ảnh nền | *.png *.jpg *.jpeg *.webp");
+    } else if images_only {
         zenity_args.push("--file-filter=Images | *.png *.jpg *.jpeg *.webp *.gif *.bmp");
     }
     // Fall back to kdialog only when zenity is missing or cannot open, never after a cancel.
@@ -570,7 +579,9 @@ fn pick_files_with_helpers(
         // kdialog takes the start dir before the filter; "." keeps its default location.
         kdialog_args.push(".");
     }
-    if images_only {
+    if images_only && !multi {
+        kdialog_args.push("*.png *.jpg *.jpeg *.webp|Ảnh nền");
+    } else if images_only {
         kdialog_args.push("*.png *.jpg *.jpeg *.webp *.gif *.bmp|Images");
     }
     if multi {
@@ -733,13 +744,16 @@ pub(super) mod win {
 
     /// Show `GetOpenFileNameW` and return the chosen paths; logs dialog errors, empty on cancel.
     pub(super) fn open_file_dialog(images_only: bool, multi: bool) -> Vec<PathBuf> {
-        let filter_raw = if images_only {
+        let filter_raw = if images_only && !multi {
+            "Ảnh nền (*.png;*.jpg;*.jpeg;*.webp)\0*.png;*.jpg;*.jpeg;*.webp\0"
+        } else if images_only {
             "Image Files (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp)\0*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp\0All Files (*.*)\0*.*\0"
         } else {
             "All Files (*.*)\0*.*\0Video & Media (*.mp4;*.mov;*.mkv;*.mp3;*.wav)\0*.mp4;*.mov;*.mkv;*.mp3;*.wav\0Documents (*.pdf;*.zip;*.docx;*.xlsx;*.txt)\0*.pdf;*.zip;*.docx;*.xlsx;*.txt\0"
         };
         let title = match (images_only, multi) {
-            (true, _) => "Chọn hình ảnh để gửi qua Zalo (có thể chọn nhiều)",
+            (true, false) => "Chọn ảnh nền trên máy",
+            (true, true) => "Chọn hình ảnh để gửi qua Zalo (có thể chọn nhiều)",
             (false, true) => "Chọn tập tin đính kèm để gửi qua Zalo (có thể chọn nhiều)",
             (false, false) => "Chọn tập tin",
         };

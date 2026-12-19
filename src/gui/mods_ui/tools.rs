@@ -6,6 +6,7 @@ use crate::mods::{CounterUnit, TextCount, Theme, ToolOptions};
 pub(super) enum ThemeFile {
     Import,
     Export(Theme),
+    PickBackground,
 }
 
 pub(super) fn edit_options(
@@ -13,10 +14,13 @@ pub(super) fn edit_options(
     kind: Builtin,
     options: &mut ToolOptions,
     dark: &mut bool,
+    background: Option<&mut wallpaper::Editor>,
     pal: &ThemePalette,
 ) -> Option<ThemeFile> {
     match kind {
-        Builtin::ThemeEngine => return theme_editor(ui, &mut options.theme, dark, pal),
+        Builtin::ThemeEngine => {
+            return theme_editor(ui, &mut options.theme, dark, background?, pal)
+        }
         Builtin::BetterTimestamps => {
             ui.label("Dùng giờ địa phương trên máy. Tin nhắn gốc vẫn giữ nguyên thời gian gửi.");
             ui.checkbox(&mut options.show_date, "Hiện ngày tháng cạnh tên người gửi");
@@ -81,6 +85,7 @@ fn theme_editor(
     ui: &mut egui::Ui,
     theme: &mut Theme,
     dark: &mut bool,
+    background: &mut wallpaper::Editor,
     pal: &ThemePalette,
 ) -> Option<ThemeFile> {
     ui.horizontal_wrapped(|ui| {
@@ -89,8 +94,13 @@ fn theme_editor(
         ui.selectable_value(dark, false, "Sáng");
     });
     let preview = ThemePalette::mod_theme(*dark, *theme);
-    preview_chat(ui, &preview);
+    preview_chat(ui, &preview, background);
     ui.add_space(3.0);
+    if background.controls(ui, pal) {
+        return Some(ThemeFile::PickBackground);
+    }
+    ui.add_space(3.0);
+    ui.strong("Bảng màu");
     let columns = if ui.available_width() >= 336.0 {
         3.0
     } else {
@@ -147,11 +157,7 @@ fn theme_editor(
             color_field(ui, "Màu nền", &mut theme.surface);
         });
     }
-    ui.horizontal(|ui| {
-        ui.label("Độ đậm nền");
-        ui.spacing_mut().slider_width = (ui.available_width() - 65.0).clamp(60.0, 160.0);
-        ui.add(egui::Slider::new(&mut theme.strength, 0..=100).suffix("%"));
-    });
+    theme_slider(ui, pal, "Độ đậm nền", &mut theme.strength, 100, "%");
     ui.checkbox(&mut theme.bubbles, "Tô nền tin nhắn của tôi");
     ui.small("Tự điều chỉnh độ tương phản theo chế độ sáng/tối. Tắt plugin để dùng lại màu trong Giao diện.");
     ui.horizontal_wrapped(|ui| {
@@ -161,7 +167,7 @@ fn theme_editor(
         if ui.button("Xuất giao diện").clicked() {
             return Some(ThemeFile::Export(*theme));
         }
-        if ui.button("Đặt lại").clicked() {
+        if ui.button("Đặt lại màu").clicked() {
             *theme = Theme::default();
         }
         None
@@ -169,15 +175,46 @@ fn theme_editor(
     .inner
 }
 
-fn preview_chat(ui: &mut egui::Ui, pal: &ThemePalette) {
+pub(super) fn theme_slider(
+    ui: &mut egui::Ui,
+    pal: &ThemePalette,
+    label: &str,
+    value: &mut u8,
+    max: u8,
+    suffix: &str,
+) -> bool {
+    ui.horizontal(|ui| {
+        ui.add_sized([78.0, 20.0], egui::Label::new(label));
+        ui.spacing_mut().slider_width = (ui.available_width() - 65.0).clamp(50.0, 180.0);
+        let visuals = ui.visuals_mut();
+        visuals.widgets.inactive.bg_fill = pal.border;
+        visuals.selection.bg_fill = pal.primary;
+        ui.add(
+            egui::Slider::new(value, 0..=max)
+                .trailing_fill(true)
+                .suffix(suffix),
+        )
+        .dragged()
+    })
+    .inner
+}
+
+fn preview_chat(ui: &mut egui::Ui, pal: &ThemePalette, bg: &wallpaper::Editor) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 116.0), Sense::hover());
     let painter = ui.painter_at(rect);
     let at = |x, y| rect.min + Vec2::new(x, y);
     painter.rect_filled(rect, 10.0, pal.bg_chat_canvas);
+    let area = if bg.settings.workspace {
+        rect
+    } else {
+        Rect::from_min_max(at(38.0, 0.0), at(rect.width(), 80.0))
+    };
+    bg.preview.paint(&painter, area, &bg.settings);
     painter.rect_filled(
         Rect::from_min_max(rect.min, at(38.0, rect.height())),
         9.0,
-        pal.bg_app,
+        pal.bg_app
+            .gamma_multiply(if bg.settings.workspace { 0.84 } else { 1.0 }),
     );
     painter.circle_filled(at(19.0, 21.0), 12.0, pal.primary);
     painter.text(
@@ -199,6 +236,13 @@ fn preview_chat(ui: &mut egui::Ui, pal: &ThemePalette) {
             color,
         );
     };
+    if bg.settings.file.is_some() && bg.settings.opacity > 0 {
+        painter.rect_filled(
+            Rect::from_min_max(at(46.0, 6.0), at(190.0, 48.0)),
+            6.0,
+            pal.bg_chat_canvas.gamma_multiply(0.84),
+        );
+    }
     label(51.0, 18.0, "Mai Chi", pal.primary_hover);
     label(104.0, 18.0, "09:15", pal.text_muted);
     label(51.0, 37.0, "Hẹn bạn lúc 10 giờ nhé!", pal.bubble_in_text);
@@ -235,15 +279,36 @@ impl ZaloGuiApp {
 }
 
 impl ModsUi {
+    pub(in crate::gui) fn can_clean(&mut self, text: &str) -> bool {
+        if !self.profile.on(Builtin::CleanLinks) || !text.contains('?') {
+            return false;
+        }
+        let key = Id::new((text, self.profile.tools.strip_click_ids));
+        if let Some((last, available)) = self.cleanable {
+            if last == key {
+                return available;
+            }
+        }
+        let available = self.profile.clean_links(text).is_some();
+        self.cleanable = Some((key, available));
+        available
+    }
+
     pub(in crate::gui) fn render_counter(
-        &self,
+        &mut self,
         ui: &mut egui::Ui,
         text: &str,
         pal: &ThemePalette,
         width: f32,
     ) {
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::hover());
-        let count = TextCount::measure(text);
+        let key = Id::new(text);
+        if self.counter.as_ref().is_none_or(|(last, _)| *last != key) {
+            self.counter = Some((key, TextCount::measure(text)));
+        }
+        let Some((_, count)) = self.counter.as_ref() else {
+            return;
+        };
         let options = &self.profile.tools;
         let value = count.value(options.counter);
         let warn = options.warn_at != 0 && value >= options.warn_at;
@@ -257,9 +322,11 @@ impl ModsUi {
             font,
             color,
         );
-        resp.on_hover_text(format!(
-            "{} ký tự · {} từ · {} byte UTF-8",
-            count.characters, count.words, count.bytes
-        ));
+        resp.on_hover_ui(|ui| {
+            ui.label(format!(
+                "{} ký tự · {} từ · {} byte UTF-8",
+                count.characters, count.words, count.bytes
+            ));
+        });
     }
 }

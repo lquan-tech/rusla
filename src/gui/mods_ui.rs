@@ -1,7 +1,9 @@
 //! Desktop adapter for Rusla Mods. All script callbacks run outside the UI thread.
 
+pub(super) mod avatar;
 mod panel;
 mod tools;
+mod wallpaper;
 
 use super::*;
 use crate::mods::{
@@ -18,6 +20,10 @@ pub(super) struct ModsUi {
     runtime: Option<Runtime>,
     live_since_ms: Option<i64>,
     pending: Option<PendingDraft>,
+    avatar_job: Option<avatar::Job>,
+    wallpaper: wallpaper::Wallpaper,
+    counter: Option<(Id, crate::mods::TextCount)>,
+    cleanable: Option<(Id, bool)>,
     command_finished: bool,
     local_drafts: HashMap<Id, Id>,
     errors: HashMap<String, String>,
@@ -31,9 +37,15 @@ struct PendingDraft {
 }
 
 impl ModsUi {
+    pub(super) fn cancel_avatar(&mut self) -> bool {
+        self.avatar_job.take().is_some()
+    }
+
     pub(super) fn suspend(&mut self) {
         self.runtime = None;
         self.pending = None;
+        self.cancel_avatar();
+        self.wallpaper = wallpaper::Wallpaper::default();
         self.live_since_ms = None;
         self.panel = panel::Panel::default();
     }
@@ -64,26 +76,20 @@ impl ModsUi {
         incoming: &Thread,
         previous: Option<(&Thread, &HashSet<String>)>,
         settings: &AppSettings,
-        alerts: &mut Vec<String>,
     ) {
-        let Some(since) = self.live_since_ms else {
+        let (Some(since), Some(runtime)) = (self.live_since_ms, &self.runtime) else {
             return;
         };
         if self.streaming()
             || !settings.enable_notifications
-            || (!self.profile.on(Builtin::KeywordAlert) && self.runtime.is_none())
             || incoming.presentation.hidden
             || settings.hidden_threads.contains(&incoming.id)
             || previous.is_some_and(|(t, _)| t.presentation.hidden)
-        {
-            return;
-        }
-        let notices = self.runtime.as_ref().filter(|_| {
-            self.profile
+            || !self
+                .profile
                 .enabled_scripts(self.safe_mode)
                 .any(|p| p.permissions.contains(&Permission::Messages))
-        });
-        if notices.is_none() && !self.profile.on(Builtin::KeywordAlert) {
+        {
             return;
         }
         let thread = previous.map_or(incoming, |(t, _)| t);
@@ -99,34 +105,11 @@ impl ModsUi {
             {
                 continue;
             }
-            if let Some(word) = self.profile.keyword(&msg.text) {
-                alerts.push(format!(
-                    "Từ khóa “{word}” · {}",
-                    truncate_chars(&thread.name, 48)
-                ));
-            }
-            if let Some(runtime) = notices {
-                runtime.submit(Event::Message {
-                    chat: chat_key(&thread.id, thread.is_group),
-                    text: msg.text.chars().take(4096).collect(),
-                });
-            }
+            runtime.submit(Event::Message {
+                chat: chat_key(&thread.id, thread.is_group),
+                text: msg.text.chars().take(4096).collect(),
+            });
         }
-    }
-
-    pub(super) fn chat_color(&self, id: &str, group: bool, pal: &ThemePalette) -> Option<Color32> {
-        if !self.profile.on(Builtin::CustomColors) {
-            return None;
-        }
-        let &[r, g, b] = self.profile.colors.get(&chat_key(id, group))?;
-        let mut color = Color32::from_rgb(r, g, b);
-        for _ in 0..6 {
-            if contrast_ratio(color, pal.bg_elevated) >= 4.0 {
-                break;
-            }
-            color = color.lerp_to_gamma(pal.text_primary, 0.25);
-        }
-        Some(color)
     }
 
     pub(super) fn has_note(&self, id: &str, group: bool) -> bool {
@@ -148,16 +131,6 @@ impl ModsUi {
         }
         self.local_drafts.remove(&composer);
         false
-    }
-
-    pub(super) fn bubble_palette(&self, msg: &ChatMessage, mut pal: ThemePalette) -> ThemePalette {
-        if !msg.is_outgoing && self.profile.keyword(&msg.text).is_some() {
-            pal.bubble_in_bg = pal.bg_chat_canvas.lerp_to_gamma(pal.warning, 0.16);
-            pal.bubble_in_border = pal.warning;
-            pal.bubble_in_text = pal.text_primary;
-            pal.bubble_in_meta = pal.text_secondary;
-        }
-        pal
     }
 
     pub(super) fn command_hint(&self, text: &str) -> Vec<String> {
@@ -321,6 +294,16 @@ impl ZaloGuiApp {
     pub(super) fn receive_mod_outputs(&mut self, ctx: &egui::Context) {
         self.mods.command_finished = false;
         self.receive_mod_editor_result(ctx);
+        self.receive_avatar(ctx);
+        if !self.app_locked
+            && !self.account_switch_in_flight
+            && !self.mods.streaming()
+            && self.mods.profile.on(Builtin::ThemeEngine)
+        {
+            self.mods.wallpaper.sync(ctx, &self.mods.profile.background);
+        } else {
+            self.mods.wallpaper = wallpaper::Wallpaper::default();
+        }
         while let Some(runtime) = &self.mods.runtime {
             match runtime.try_next() {
                 Err(TryRecvError::Empty) => break,
@@ -436,6 +419,21 @@ impl ZaloGuiApp {
             return false;
         };
         match command {
+            Command::Avatar(args) => {
+                let target = self.resolve_avatar(args);
+                self.start_avatar(target);
+            }
+            Command::Math(args) | Command::SplitBill(args) => {
+                let result = if matches!(command, Command::Math(_)) {
+                    crate::mods::calculate(args)
+                } else {
+                    crate::mods::split_bill(args)
+                };
+                match result {
+                    Ok(text) => self.replace_mod_draft(ctx, text),
+                    Err(reason) => self.show_toast(reason),
+                }
+            }
             Command::Template(text) => self.replace_mod_draft(ctx, text.to_owned()),
             Command::Script { id, args } => {
                 if self.mods.pending.is_some() {
@@ -474,6 +472,14 @@ impl ZaloGuiApp {
         names: &[String],
         pal: &ThemePalette,
     ) {
+        if self.mods.has_wallpaper() && self.mods.profile.background.workspace {
+            let rect = Rect::from_min_size(
+                ui.next_widget_position(),
+                Vec2::new(ui.available_width(), 32.0),
+            );
+            ui.painter()
+                .rect_filled(rect, 0.0, self.mods.glass(pal.bg_chat_canvas));
+        }
         ui.allocate_ui_with_layout(
             Vec2::new(ui.available_width(), 32.0),
             Layout::left_to_right(Align::Center),
@@ -506,25 +512,48 @@ impl ZaloGuiApp {
                             .trim_start()
                             .split_once(char::is_whitespace)
                             .map_or("", |(_, args)| args);
-                        let draft = if args.is_empty() {
-                            label
-                        } else {
+                        let draft = if !args.is_empty() {
                             format!("{label} {args}")
+                        } else if matches!(
+                            self.mods.profile.command(&label, self.mods.safe_mode),
+                            Some(Command::Avatar(_) | Command::Math(_) | Command::SplitBill(_))
+                        ) {
+                            format!("{label} ")
+                        } else {
+                            label
                         };
                         self.replace_mod_draft(ui.ctx(), draft);
                     }
                 }
-                if ui.available_width() > 175.0 {
-                    let hint = if self.mods.pending.is_some() {
+                if ui.available_width() > 90.0 {
+                    let hint = if self.mods.avatar_job.is_some() {
+                        "Đang chuẩn bị ảnh…"
+                    } else if self.mods.pending.is_some() {
                         "Đang tạo bản nháp…"
-                    } else if !self.mods.matches_command(&self.input_message) {
-                        "Chọn lệnh để điền"
-                    } else if self.settings.send_message_key == "cmd_enter" {
-                        "Ctrl + Enter để tạo bản nháp"
                     } else {
-                        "Enter để tạo bản nháp"
+                        match self
+                            .mods
+                            .profile
+                            .command(&self.input_message, self.mods.safe_mode)
+                        {
+                            Some(Command::Avatar(args)) if args.starts_with('@') => {
+                                "Chọn người trong danh sách hoặc nhập đủ tên"
+                            }
+                            Some(Command::Avatar(_)) => "Ảnh của bạn · Gõ @tên để chọn người khác",
+                            Some(Command::Math(_)) => "Ví dụ: /math (120 + 30) × 15%",
+                            Some(Command::SplitBill(_)) => "Tổng tiền và số người · /chia 350000 3",
+                            None => "Chọn lệnh để điền",
+                            _ if self.settings.send_message_key == "cmd_enter" => {
+                                "Ctrl + Enter để tạo bản nháp"
+                            }
+                            _ => "Enter để tạo bản nháp",
+                        }
                     };
-                    ui.label(RichText::new(hint).size(11.5).color(pal.text_muted));
+                    ui.add(
+                        egui::Label::new(RichText::new(hint).size(11.5).color(pal.text_muted))
+                            .truncate(),
+                    )
+                    .on_hover_text(hint);
                 }
             },
         );

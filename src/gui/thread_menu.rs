@@ -11,7 +11,7 @@ pub(super) enum ThreadCtxAction {
     SetMute(String, bool, Option<i64>, String),
     ToggleHide(String, bool, bool),
     OpenSchedule(usize),
-    ChatMod(usize, bool),
+    PersonalNote(usize),
     DeleteConv(usize, String, String, bool, String),
     LeaveGroup(usize, String, String),
     ReportConv(String),
@@ -61,28 +61,12 @@ impl ZaloGuiApp {
                 ui.close_menu();
             }
 
-            if !self.is_thread_hidden_locked(tid_cl, t.presentation.hidden) {
-                for (kind, notes, icon, label) in [
-                    (
-                        crate::mods::Builtin::PersonalNotes,
-                        true,
-                        lucide::FILE_TEXT,
-                        "Ghi chú riêng",
-                    ),
-                    (
-                        crate::mods::Builtin::CustomColors,
-                        false,
-                        lucide::PAINTBRUSH,
-                        "Màu hội thoại",
-                    ),
-                ] {
-                    if self.mods.profile.on(kind)
-                        && context_menu_item(ui, Some(icon), label, pal, false).clicked()
-                    {
-                        pending_ctx_action = Some(ThreadCtxAction::ChatMod(i, notes));
-                        ui.close_menu();
-                    }
-                }
+            if !self.is_thread_hidden_locked(tid_cl, t.presentation.hidden)
+                && self.mods.profile.on(crate::mods::Builtin::PersonalNotes)
+                && context_menu_item(ui, Some(lucide::FILE_TEXT), "Ghi chú riêng", pal, false).clicked()
+            {
+                pending_ctx_action = Some(ThreadCtxAction::PersonalNote(i));
+                ui.close_menu();
             }
             if self.settings.split_priority_inbox && !is_hidden {
                 let archive_label = if is_archived_now {
@@ -321,7 +305,7 @@ impl ZaloGuiApp {
     pub(super) fn apply_thread_action(&mut self, ctx: &egui::Context, act: ThreadCtxAction) {
         let now_unix = crate::login::unix_now() as i64;
         match act {
-            ThreadCtxAction::ChatMod(index, notes) => self.open_chat_mod(index, notes),
+            ThreadCtxAction::PersonalNote(index) => self.open_personal_note(index),
             ThreadCtxAction::TogglePin(tid, is_group, pin) => {
                 let pins = &mut self.settings.pinned_threads;
                 if pin {

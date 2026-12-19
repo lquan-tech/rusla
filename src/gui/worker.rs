@@ -735,11 +735,19 @@ pub enum WorkerCmd {
     PrepareAttachments {
         paths: Vec<std::path::PathBuf>,
     },
+    PrepareAvatar {
+        account: String,
+        epoch: u64,
+        url: String,
+        reply: Sender<Result<crate::mods::images::AvatarImage, String>>,
+    },
     /// Upload and send queued files one after another. Still photos are moved together to
     /// the first photo's position (see `attachments::album_send_order`) so they form one
     /// album; everything else keeps its order. `caption` goes on the first photo, or, when
     /// the queue has no photo, is sent as a text message after the files.
     SendAttachments {
+        account: String,
+        epoch: u64,
         to_id: String,
         is_group: bool,
         paths: Vec<std::path::PathBuf>,
@@ -965,6 +973,7 @@ pub enum WorkerCmd {
         target_uid: String,
     },
     FetchGroupMembers {
+        epoch: u64,
         group_id: String,
     },
     FetchMySocialAvatars {
@@ -7437,7 +7446,27 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                 ctx_clone.request_repaint();
                             });
                         }
+                        WorkerCmd::PrepareAvatar { account, epoch, url, reply } => {
+                            let session = session.clone();
+                            let ctx = egui_ctx.clone();
+                            let slots = media_fetch_sem.clone();
+                            tokio::spawn(async move {
+                                let Ok(_permit) = slots.acquire_owned().await else { return };
+                                let client = {
+                                    let current = session.lock().await;
+                                    if !session_matches_activation(&current, &account, epoch) {
+                                        return;
+                                    }
+                                    current.trusted_download_client().clone()
+                                };
+                                let result = mods_ui::avatar::prepare(client, account, url).await;
+                                let _ = reply.send(result);
+                                ctx.request_repaint();
+                            });
+                        }
                         WorkerCmd::SendAttachments {
+                            account,
+                            epoch,
                             to_id,
                             is_group,
                             paths,
@@ -7448,6 +7477,8 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                             let gui_tx_clone = gui_tx.clone();
                             let ctx_clone = egui_ctx.clone();
                             tokio::spawn(async move {
+                                // An upload batch must never pick up the next account's session.
+                                let s = session_clone.lock().await.clone();
                                 let paths = super::attachments::album_send_order(paths);
                                 let total = paths.len();
                                 // Two or more still photos go out as one album; GIFs, videos
@@ -7467,6 +7498,9 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                 // Sequential on purpose: concurrent uploads reorder the
                                 // resulting messages in the conversation.
                                 for (idx, path) in paths.into_iter().enumerate() {
+                                    if !session_matches_activation(&s, &account, epoch) {
+                                        return;
+                                    }
                                     let fname = path
                                         .file_name()
                                         .and_then(|n| n.to_str())
@@ -7484,11 +7518,10 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
 
                                     let item_caption =
                                         if Some(idx) == caption_idx { caption.as_str() } else { "" };
-                                    let s = session_clone.lock().await.clone();
                                     let layout = album_slots[idx].map(|(slot, of)| {
                                         crate::chat::MediaGroupLayout::new(album_id.clone(), slot, of)
                                     });
-                                    match crate::chat::send_attachment_in_layout(
+                                    let result = crate::chat::send_attachment_in_layout(
                                         &s,
                                         &to_id,
                                         is_group,
@@ -7497,8 +7530,11 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                         original_hd,
                                         layout.as_ref(),
                                     )
-                                    .await
-                                    {
+                                    .await;
+                                    if !session_matches_activation(&s, &account, epoch) {
+                                        return;
+                                    }
+                                    match result {
                                         Ok((_resp, cm)) => {
                                             let _ = gui_tx_clone.send(GuiEvent::AttachmentSent {
                                                 thread_id: to_id.clone(),
@@ -7518,7 +7554,9 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                     ctx_clone.request_repaint();
                                 }
                                 if caption_idx.is_none() && !caption.trim().is_empty() {
-                                    let s = session_clone.lock().await.clone();
+                                    if !session_matches_activation(&s, &account, epoch) {
+                                        return;
+                                    }
                                     let client_id = crate::chat::next_client_message_id();
                                     let res = if is_group {
                                         crate::chat::send_group_message_with_client_id(
@@ -7531,6 +7569,9 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                         )
                                         .await
                                     };
+                                    if !session_matches_activation(&s, &account, epoch) {
+                                        return;
+                                    }
                                     match res {
                                         Ok(resp) => {
                                             let _ = gui_tx_clone.send(GuiEvent::MessageSent {
@@ -8278,13 +8319,16 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                 ctx_clone.request_repaint();
                             });
                         }
-                        WorkerCmd::FetchGroupMembers { group_id } => {
+                        WorkerCmd::FetchGroupMembers { epoch, group_id } => {
                             let session_clone = session.clone();
                             let gui_tx_clone = gui_tx.clone();
                             let ctx_clone = egui_ctx.clone();
                             tokio::spawn(async move {
                                 let s = session_clone.lock().await.clone();
-                                if let Ok((info_map, _)) = crate::chat::fetch_group_profiles(&s, &[group_id.clone()]).await {
+                                if epoch != crate::account_manager::account_epoch() || !session_matches_active(&s) {
+                                    return;
+                                }
+                                if let Ok((info_map, _)) = crate::chat::fetch_group_profiles(&s, std::slice::from_ref(&group_id)).await {
                                     if let Some(info) = info_map.get(&group_id) {
                                         let mut member_uids: Vec<String> = Vec::new();
                                         if let Some(arr) = info.get("memVerList").and_then(serde_json::Value::as_array) {
@@ -8317,6 +8361,9 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                         }
                                         let mut profiles = serde_json::Map::new();
                                         for chunk in member_uids.chunks(50) {
+                                            if epoch != crate::account_manager::account_epoch() {
+                                                return;
+                                            }
                                             if let Ok(mp) = crate::chat::get_mini_profiles(&s, chunk).await {
                                                 for (k, v) in mp {
                                                     profiles.insert(k, v);
@@ -8354,6 +8401,7 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                             });
                                         }
                                         let _ = gui_tx_clone.send(GuiEvent::GroupMembersLoaded {
+                                            epoch,
                                             group_id,
                                             members,
                                         });
@@ -8362,6 +8410,7 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                     }
                                 }
                                 let _ = gui_tx_clone.send(GuiEvent::GroupMembersLoaded {
+                                    epoch,
                                     group_id,
                                     members: Vec::new(),
                                 });

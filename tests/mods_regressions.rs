@@ -3,8 +3,8 @@ use std::sync::mpsc::channel;
 use std::time::Duration;
 use zalo_rust::chat::ChatMessage;
 use zalo_rust::mods::{
-    chat_key, preview, Builtin, Command, CounterUnit, Event, Output, Permission, Plugin, Profile,
-    Runtime, TextCount, Theme,
+    calculate, chat_key, preview, split_bill, Builtin, Command, CounterUnit, Event, Output,
+    Permission, Plugin, Profile, Runtime, TextCount, Theme,
 };
 
 fn sample(id: &str) -> Plugin {
@@ -16,7 +16,7 @@ fn sample(id: &str) -> Plugin {
 fn old_settings_and_new_accounts_do_not_activate_plugins_or_share_notes() {
     let mut profile = Profile::default();
     assert!(profile.command("/chao", false).is_none());
-    assert!(profile.keyword("DEADLINE").is_none());
+    assert!(profile.command("/avatar", false).is_none());
     profile.enabled.insert(Builtin::PersonalNotes);
     profile.notes.insert(chat_key("17", false), "riêng".into());
     assert!(!profile.notes.contains_key(&chat_key("17", true)));
@@ -53,6 +53,8 @@ fn upgrading_a_030_profile_preserves_prior_choices_and_isolates_theme_and_tools(
     a.tools.theme = Theme::PRESETS[1].1;
     a.tools.counter = CounterUnit::Words;
     a.tools.warn_at = 150;
+    a.background.file = Some("anh-rieng.png".into());
+    a.background.blur = 7;
     let settings = serde_json::json!({"mods_by_uin": {"111": a, "222": old}});
     let switched = zalo_rust::gui::switch_account_settings_json(
         &settings.to_string(),
@@ -65,6 +67,8 @@ fn upgrading_a_030_profile_preserves_prior_choices_and_isolates_theme_and_tools(
     let account =
         |id: &str| serde_json::from_value::<Profile>(value["mods_by_uin"][id].clone()).unwrap();
     assert_eq!(account("111").tools, a.tools);
+    assert_eq!(account("111").background, a.background);
+    assert!(account("222").background.file.is_none());
     assert!(account("111").on(Builtin::ThemeEngine));
     assert!(!account("222").on(Builtin::ThemeEngine));
     assert_eq!(account("222").tools, Profile::default().tools);
@@ -108,6 +112,7 @@ fn portable_themes_round_trip_and_reject_scripts_invalid_colors_and_large_files(
         ("strength", serde_json::json!(101)),
         ("accent", serde_json::json!([10, -1, 999])),
         ("surface", serde_json::json!([242, 10])),
+        ("background", serde_json::json!({"file": "private.png"})),
         ("code", serde_json::json!("fn on_command(args) {args}")),
     ] {
         let mut theme = serde_json::to_value(Theme::default()).unwrap();
@@ -262,16 +267,188 @@ fn quick_commands_are_exact_and_invalid_edits_are_atomic() {
 }
 
 #[test]
-fn keywords_are_unicode_aware_and_ignoring_duplicates_is_stable() {
+fn removing_old_plugins_preserves_enabled_tools_scripts_and_templates() {
+    let old = serde_json::json!({
+        "enabled": ["custom-colors", "keyword-alert", "theme-engine", "quick-commands"],
+        "keywords": ["khẩn"], "colors": {"u:17": [1, 20, 30]},
+        "notes": {"g:1": "ghi chú"},
+        "commands": {"avatar": "Mẫu cũ"},
+        "plugins": [{"enabled": true, "plugin": sample("viet-hoa")}]
+    });
+    let mut profile: Profile = serde_json::from_value(old).unwrap();
+    assert!(profile.on(Builtin::ThemeEngine));
+    assert_eq!(profile.enabled.len(), 2);
+    assert_eq!(profile.notes["g:1"], "ghi chú");
+    assert_eq!(
+        profile.command("/avatar", false),
+        Some(Command::Template("Mẫu cũ"))
+    );
+    assert_eq!(
+        profile.command("/avatar @An", false),
+        Some(Command::Avatar("@An"))
+    );
+    assert!(matches!(
+        profile.command("/hoa thử", false),
+        Some(Command::Script { .. })
+    ));
+    let saved = serde_json::to_value(&profile).unwrap();
+    assert!(saved.get("colors").is_none() && saved.get("keywords").is_none());
+    profile.plugins[0].plugin.command = "math".into();
+    assert!(matches!(
+        profile.command("/math thử", false),
+        Some(Command::Script { .. })
+    ));
+    assert_eq!(
+        profile
+            .command_names(false)
+            .filter(|n| *n == "math")
+            .count(),
+        1
+    );
+    assert_eq!(
+        profile.command("/math 2+3", true),
+        Some(Command::Math("2+3"))
+    );
+}
+
+#[test]
+fn native_commands_coexist_with_templates_and_reserve_their_names() {
     let mut profile = Profile::default();
-    profile.enabled.insert(Builtin::KeywordAlert);
-    profile.set_keywords("  KHẨN, \n Khẩn, Họp   nhóm").unwrap();
-    assert_eq!(profile.keyword("Tin khẨn nè"), Some("khẩn"));
-    assert_eq!(profile.keywords.len(), 2);
-    assert!(profile.set_keywords(" ,\n").is_err());
-    assert_eq!(profile.keyword("họp   NHÓM"), Some("họp   nhóm"));
-    profile.enabled.clear();
-    assert!(profile.keyword("khẩn").is_none());
+    assert_eq!(profile.command_names(false).count(), 0);
+    profile.enabled.insert(Builtin::QuickCommands);
+    assert_eq!(
+        profile.command(" /avatar ", false),
+        Some(Command::Avatar(""))
+    );
+    assert_eq!(
+        profile.command("/avatar @Ngọc Anh", true),
+        Some(Command::Avatar("@Ngọc Anh"))
+    );
+    assert_eq!(profile.command("/math", false), Some(Command::Math("")));
+    assert_eq!(
+        profile.command("/chia 30000 2", false),
+        Some(Command::SplitBill("30000 2"))
+    );
+    assert_eq!(profile.command("/avatars @An", false), None);
+    assert!(profile.set_commands("/math = Mẫu").is_err());
+    let mut plugin = sample("viet-hoa");
+    plugin.command = "avatar".into();
+    assert!(profile.install(plugin, None).is_err());
+    assert!(matches!(
+        profile.command("/chao", false),
+        Some(Command::Template(_))
+    ));
+    profile.set_commands("").unwrap();
+    assert_eq!(profile.command_names(false).count(), 3);
+    assert_eq!(profile.command("/chao", false), None);
+}
+
+#[test]
+fn avatar_selection_requires_a_unique_full_name_or_explicit_choice() {
+    use zalo_rust::gui::avatar_match;
+    let names = ["Hà", "Hạ", "Đỗ Minh", "Nam", "NAM"];
+    assert_eq!(avatar_match("Đỗ minh", names.into_iter()), Ok(2));
+    assert_eq!(avatar_match("do minh", names.into_iter()), Ok(2));
+    assert_eq!(avatar_match("HẠ", names.into_iter()), Ok(1));
+    for ambiguous in ["ha", "Nam", "Minh", "", "all"] {
+        assert!(avatar_match(ambiguous, names.into_iter()).is_err());
+    }
+}
+
+#[test]
+fn arithmetic_handles_decimal_commas_precedence_and_rejects_invalid_results() {
+    for (input, expected) in [
+        ("(120 + 30) × 15%", "22.5"),
+        ("2^3^2", "512"),
+        ("-2^2", "-4"),
+        ("2^-2", "0.25"),
+        ("0,1 + 0.2", "0.3"),
+        ("−7 ÷ 2", "-3.5"),
+        ("1 - (2 + 3) * 4", "-19"),
+        ("-(5 - 5)", "0"),
+    ] {
+        assert_eq!(calculate(input), Ok(expected.to_string()), "{input}");
+    }
+    for bad in [
+        "",
+        "1/0",
+        "2/(1-1)",
+        "2 3",
+        "1..0",
+        "1+",
+        "()",
+        "((3)",
+        "3)",
+        "2^1024",
+        "(-1)^0.5",
+        "2%3",
+        "NaN",
+        "let a = 1;",
+        "💬",
+        &"-".repeat(40),
+        &format!("1/{}", "9".repeat(320)),
+        &"1".repeat(513),
+    ] {
+        assert!(calculate(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn splitting_a_bill_accounts_for_every_dong() {
+    assert_eq!(
+        split_bill("120000 3").unwrap(),
+        "120.000 đ chia 3 người: mỗi người 40.000 đ."
+    );
+    assert_eq!(
+        split_bill("350000 3").unwrap(),
+        "350.000 đ chia 3 người: 2 người 116.667 đ, 1 người 116.666 đ."
+    );
+    for bad in ["-1 2", "2 0", "0 1", "10", "200 2 3", "15.000 3"] {
+        assert!(split_bill(bad).is_err());
+    }
+}
+
+#[test]
+fn local_wallpaper_and_avatar_use_bounded_real_pixels_not_the_file_extension() {
+    use zalo_rust::mods::images::{load_background, prepare_avatar};
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("avt_example.png");
+    let mut rgb = image::RgbImage::new(240, 120);
+    for (x, _, pixel) in rgb.enumerate_pixels_mut() {
+        *pixel = image::Rgb(if x < 120 { [255, 0, 0] } else { [0, 0, 255] });
+    }
+    rgb.save_with_format(&file, image::ImageFormat::Jpeg)
+        .unwrap();
+    let bytes = std::fs::read(&file).unwrap();
+    let avatar = prepare_avatar(&bytes, dir.path()).unwrap();
+    assert_eq!(avatar.dimensions, (240, 120));
+    assert_eq!(avatar.thumbnail.dimensions(), (128, 64));
+    assert_eq!(
+        image::guess_format(&std::fs::read(&avatar.path).unwrap()).unwrap(),
+        image::ImageFormat::Png
+    );
+    assert_eq!(
+        prepare_avatar(&bytes, dir.path()).unwrap().path,
+        avatar.path
+    );
+    let plain = load_background(&file, 0).unwrap();
+    let blurred = load_background(&file, 8).unwrap();
+    assert_eq!(plain.dimensions(), blurred.dimensions());
+    assert_ne!(plain, blurred);
+    assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    assert!(prepare_avatar(b"not an image", dir.path()).is_err());
+    let mut over_width = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(8193, 1)
+        .write_to(&mut over_width, image::ImageFormat::Png)
+        .unwrap();
+    assert!(prepare_avatar(over_width.get_ref(), dir.path()).is_err());
+    assert!(load_background(Path::new("relative.png"), 1).is_err());
+    assert!(load_background(&dir.path().join("missing.jpg"), 1).is_err());
+    std::fs::File::create(&file)
+        .unwrap()
+        .set_len(16 * 1024 * 1024 + 1)
+        .unwrap();
+    assert!(load_background(&file, 0).is_err());
 }
 
 #[test]

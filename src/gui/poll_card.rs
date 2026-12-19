@@ -108,18 +108,15 @@ const CARD_MAX_W: f32 = 400.0;
 const ROW_H: f32 = 34.0;
 const VOTER_PREVIEW: usize = 3;
 
-fn voter_line(uids: &[String], names: &HashMap<String, String>, my_uid: &str) -> String {
-    let label = |uid: &String| -> String {
+fn voter_line(uids: &[String], names: &HashMap<&str, &str>, my_uid: &str) -> String {
+    let label = |uid: &String| {
         if !my_uid.is_empty() && uid == my_uid {
-            "Bạn".to_string()
+            "Bạn"
         } else {
-            names
-                .get(uid)
-                .cloned()
-                .unwrap_or_else(|| "Thành viên".into())
+            names.get(uid.as_str()).copied().unwrap_or("Thành viên")
         }
     };
-    let shown: Vec<String> = uids.iter().take(VOTER_PREVIEW).map(label).collect();
+    let shown: Vec<_> = uids.iter().take(VOTER_PREVIEW).map(label).collect();
     let rest = uids.len().saturating_sub(VOTER_PREVIEW);
     if rest > 0 {
         format!("{} và {rest} người khác", shown.join(", "))
@@ -142,7 +139,7 @@ pub(super) fn render_poll_card(
     question_hint: &str,
     state: Option<&PollCardState>,
     my_uid: &str,
-    names: &HashMap<String, String>,
+    names: &HashMap<&str, &str>,
     pal: &ThemePalette,
     now_ms: i64,
 ) -> Option<PollCardAction> {
@@ -239,7 +236,7 @@ fn render_poll_body(
     d: &PollDetail,
     st: &PollCardState,
     my_uid: &str,
-    names: &HashMap<String, String>,
+    names: &HashMap<&str, &str>,
     pal: &ThemePalette,
     now_ms: i64,
     inner_w: f32,

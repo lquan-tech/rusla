@@ -36,6 +36,7 @@ pub mod i18n;
 pub(crate) mod messages;
 mod modals;
 mod mods_ui;
+pub use mods_ui::avatar::avatar_match;
 mod picker;
 mod poll_card;
 mod rail;
@@ -1018,6 +1019,7 @@ pub enum GuiEvent {
         generation: u64,
     },
     GroupMembersLoaded {
+        epoch: u64,
         group_id: String,
         members: Vec<crate::chat::SidebarMember>,
     },
@@ -4625,6 +4627,8 @@ impl ZaloGuiApp {
             return;
         }
         self.local_history_request = None;
+        self.mods.cancel_avatar();
+        self.pending_attachments.retain(|a| a.avatar_for.is_none());
         if let Some(em) = self.editing_message.take() {
             self.input_message = em.draft;
         }
@@ -5294,6 +5298,8 @@ impl ZaloGuiApp {
         self.group_watch_inputs.clear();
         self.group_watch_cache.clear();
         self.group_stats_cache.clear();
+        self.group_members_map.clear();
+        self.fetching_group_members.clear();
         self.doc_previews.clear();
         self.doc_preview_blobs.clear();
         self.doc_preview_thumbs.clear();
@@ -5808,10 +5814,12 @@ impl ZaloGuiApp {
                         );
                         self.settings.save();
                     }
-                    if avatar.is_some() {
+                    if !is_refresh || avatar.is_some() {
                         self.user_avatar = avatar;
                     }
                     if !is_refresh {
+                        self.group_members_map.clear();
+                        self.fetching_group_members.clear();
                         self.threads.clear();
                         self.friend_ids.clear();
                         self.send2me_id.clear();
@@ -5990,7 +5998,6 @@ impl ZaloGuiApp {
                                         &nt,
                                         Some((existing, &old_ids)),
                                         &self.settings,
-                                        &mut watch_toasts,
                                     );
                                 }
                                 #[cfg(windows)]
@@ -6285,7 +6292,7 @@ impl ZaloGuiApp {
                                 );
                                 let seen = nt.unread.last_seen_id.as_deref().unwrap_or("");
                                 if live_delivery && !self.app_locked && !is_thread_muted {
-                                    self.mods.on_live(&nt, None, &self.settings, &mut watch_toasts);
+                                    self.mods.on_live(&nt, None, &self.settings);
                                 }
                                 #[cfg(windows)]
                                 if parked_live
@@ -6553,6 +6560,8 @@ impl ZaloGuiApp {
                     self.group_watch_inputs.clear();
                     self.group_watch_cache.clear();
                     self.group_stats_cache.clear();
+                    self.group_members_map.clear();
+                    self.fetching_group_members.clear();
                     self.doc_previews.clear();
                     self.doc_preview_blobs.clear();
                     self.doc_preview_thumbs.clear();
@@ -6656,6 +6665,8 @@ impl ZaloGuiApp {
                     self.group_watch_inputs.clear();
                     self.group_watch_cache.clear();
                     self.group_stats_cache.clear();
+                    self.group_members_map.clear();
+                    self.fetching_group_members.clear();
                     self.doc_previews.clear();
                     self.doc_preview_blobs.clear();
                     self.doc_preview_thumbs.clear();
@@ -7767,8 +7778,16 @@ impl ZaloGuiApp {
                         }
                     }
                 }
-                GuiEvent::GroupMembersLoaded { group_id, members } => {
+                GuiEvent::GroupMembersLoaded { epoch, group_id, members } => {
+                    if epoch != self.active_account_epoch || !self.is_logged_in {
+                        continue;
+                    }
                     self.fetching_group_members.remove(&group_id);
+                    if members.is_empty() {
+                        // Keep the last known roster when a refresh fails.
+                        self.group_members_map.entry(group_id).or_default();
+                        continue;
+                    }
                     for m in &members {
                         if let Some(ref ava_url) = m.avatar {
                             if let Some(key) = avatar_cache_key(ava_url) {
@@ -11626,6 +11645,9 @@ impl ZaloGuiApp {
         self.clear_map_cache_and_viewer();
         self.user_name.clear();
         self.user_uin.clear();
+        self.user_avatar = None;
+        self.group_members_map.clear();
+        self.fetching_group_members.clear();
         crate::account_manager::set_active_uin("");
         self.active_account_epoch = crate::account_manager::account_epoch();
         self.settings.save();
@@ -11740,6 +11762,7 @@ impl ZaloGuiApp {
                 path: item.path,
                 dims,
                 thumb,
+                avatar_for: None,
             });
         }
         if added > 0 {

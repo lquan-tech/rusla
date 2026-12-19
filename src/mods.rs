@@ -1,6 +1,8 @@
 //! Account-local Rusla Mods preferences and the portable plugin format.
 
 mod builtins;
+mod commands;
+pub mod images;
 mod runtime;
 
 use serde::{Deserialize, Serialize};
@@ -9,6 +11,8 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 pub use builtins::{CounterUnit, TextCount, Theme, ToolOptions};
+pub use commands::{calculate, split_bill, Command};
+pub use images::Background;
 pub use runtime::{preview, Event, Output, Runtime};
 
 const MAX_PLUGINS: usize = 24;
@@ -19,8 +23,6 @@ pub const MAX_DRAFT: usize = 4096;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Builtin {
-    CustomColors,
-    KeywordAlert,
     QuickCommands,
     PersonalNotes,
     StreamerMode,
@@ -32,9 +34,7 @@ pub enum Builtin {
 }
 
 impl Builtin {
-    pub const ALL: [Self; 10] = [
-        Self::CustomColors,
-        Self::KeywordAlert,
+    pub const ALL: [Self; 8] = [
         Self::QuickCommands,
         Self::PersonalNotes,
         Self::StreamerMode,
@@ -47,8 +47,6 @@ impl Builtin {
 
     pub fn id(self) -> &'static str {
         match self {
-            Self::CustomColors => "custom-colors",
-            Self::KeywordAlert => "keyword-alert",
             Self::QuickCommands => "quick-commands",
             Self::PersonalNotes => "personal-notes",
             Self::StreamerMode => "streamer-mode",
@@ -183,13 +181,22 @@ pub struct Installed {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
+    #[serde(deserialize_with = "read_enabled")]
     pub enabled: BTreeSet<Builtin>,
     pub tools: ToolOptions,
-    pub keywords: Vec<String>,
+    pub background: Background,
     pub commands: BTreeMap<String, String>,
-    pub colors: BTreeMap<String, [u8; 3]>,
     pub notes: BTreeMap<String, String>,
     pub plugins: Vec<Installed>,
+}
+
+// Ignore only the two retired IDs, so upgrading does not reset the rest of a profile.
+fn read_enabled<'de, D: serde::Deserializer<'de>>(de: D) -> Result<BTreeSet<Builtin>, D::Error> {
+    Vec::<String>::deserialize(de)?
+        .into_iter()
+        .filter(|id| !matches!(id.as_str(), "custom-colors" | "keyword-alert"))
+        .map(|id| Builtin::deserialize(serde::de::value::StringDeserializer::new(id)))
+        .collect()
 }
 
 impl Default for Profile {
@@ -197,7 +204,7 @@ impl Default for Profile {
         Self {
             enabled: BTreeSet::new(),
             tools: ToolOptions::default(),
-            keywords: vec!["deadline".into(), "khẩn".into()],
+            background: Background::default(),
             commands: BTreeMap::from([
                 (
                     "chao".into(),
@@ -205,17 +212,10 @@ impl Default for Profile {
                 ),
                 ("camon".into(), "Cảm ơn bạn nhé!".into()),
             ]),
-            colors: BTreeMap::new(),
             notes: BTreeMap::new(),
             plugins: Vec::new(),
         }
     }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum Command<'a> {
-    Template(&'a str),
-    Script { id: &'a str, args: &'a str },
 }
 
 pub fn chat_key(id: &str, group: bool) -> String {
@@ -225,39 +225,6 @@ pub fn chat_key(id: &str, group: bool) -> String {
 impl Profile {
     pub fn on(&self, builtin: Builtin) -> bool {
         self.enabled.contains(&builtin)
-    }
-
-    pub fn keyword(&self, text: &str) -> Option<&str> {
-        if !self.on(Builtin::KeywordAlert) || text.is_empty() {
-            return None;
-        }
-        let lower = text.to_lowercase();
-        self.keywords
-            .iter()
-            .find(|k| !k.is_empty() && lower.contains(k.as_str()))
-            .map(String::as_str)
-    }
-
-    pub fn set_keywords(&mut self, text: &str) -> Result<(), String> {
-        let mut keywords = Vec::new();
-        for word in text
-            .split([',', '\n'])
-            .map(str::trim)
-            .filter(|w| !w.is_empty())
-        {
-            let word = word.to_lowercase();
-            if !keywords.contains(&word) {
-                keywords.push(word);
-            }
-        }
-        if keywords.is_empty()
-            || keywords.len() > 32
-            || keywords.iter().any(|w| w.chars().count() > 64)
-        {
-            return Err("Nhập từ 1 đến 32 từ khóa, mỗi từ khóa tối đa 64 ký tự.".into());
-        }
-        self.keywords = keywords;
-        Ok(())
     }
 
     pub fn set_commands(&mut self, text: &str) -> Result<(), String> {
@@ -285,14 +252,15 @@ impl Profile {
                     i + 1
                 ));
             }
-            if self.plugins.iter().any(|p| p.plugin.command == name)
+            if (commands::reserved(name) && !self.commands.contains_key(name))
+                || self.plugins.iter().any(|p| p.plugin.command == name)
                 || commands.insert(name.to_owned(), body.to_owned()).is_some()
             {
                 return Err(format!("Lệnh /{name} đã được dùng."));
             }
         }
-        if commands.is_empty() || commands.len() > 64 {
-            return Err("Cần từ 1 đến 64 lệnh.".into());
+        if commands.len() > 64 {
+            return Err("Mỗi tài khoản có tối đa 64 mẫu câu.".into());
         }
         self.commands = commands;
         Ok(())
@@ -314,6 +282,10 @@ impl Profile {
         }
         if !plugin.command.is_empty()
             && (self.commands.contains_key(&plugin.command)
+                || (commands::reserved(&plugin.command)
+                    && !self.plugins.iter().any(|p| {
+                        Some(p.plugin.id.as_str()) == editing && p.plugin.command == plugin.command
+                    }))
                 || self.plugins.iter().any(|p| {
                     p.plugin.command == plugin.command && Some(p.plugin.id.as_str()) != editing
                 }))
@@ -346,36 +318,5 @@ impl Profile {
             .take(MAX_PLUGINS)
             .filter(move |p| !safe_mode && p.enabled)
             .map(|p| &p.plugin)
-    }
-
-    pub fn command_names(&self, safe_mode: bool) -> impl Iterator<Item = &str> {
-        self.commands
-            .keys()
-            .filter(|_| self.on(Builtin::QuickCommands))
-            .map(String::as_str)
-            .chain(
-                self.enabled_scripts(safe_mode)
-                    .map(|p| p.command.as_str())
-                    .filter(|s| !s.is_empty()),
-            )
-    }
-
-    pub fn command<'a>(&'a self, text: &'a str, safe_mode: bool) -> Option<Command<'a>> {
-        let text = text.trim().strip_prefix('/')?;
-        let (name, args) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
-        if name.is_empty() {
-            return None;
-        }
-        if self.on(Builtin::QuickCommands) && args.trim().is_empty() {
-            if let Some(template) = self.commands.get(name) {
-                return Some(Command::Template(template));
-            }
-        }
-        self.enabled_scripts(safe_mode)
-            .find(|p| p.command == name)
-            .map(|p| Command::Script {
-                id: &p.id,
-                args: args.trim(),
-            })
     }
 }

@@ -1,4 +1,4 @@
-# Rusla Mods · v0.3.1
+# Rusla Mods · v0.3.2
 
 Sau khi đăng nhập, mở **Cài đặt → Rusla Mods**. Tất cả plugin đều tắt mặc định. Mỗi tài khoản có danh sách plugin, trạng thái bật/tắt và cấu hình riêng trên máy.
 
@@ -8,26 +8,50 @@ Sau khi đăng nhập, mở **Cài đặt → Rusla Mods**. Tất cả plugin đ
 2. Bấm **Cài plugin** rồi bật công tắc trên thẻ **Viết hoa** trong mục **Tự tạo**.
 3. Trong một cuộc trò chuyện, gõ `/hoa hẹn gặp lại` rồi nhấn `Enter` hoặc bấm **Điền**. Ô soạn tin sẽ hiện `HẸN GẶP LẠI`. Bạn có thể sửa, xóa hoặc nhấn gửi lần nữa. Nếu đang dùng chế độ gửi bằng `Ctrl+Enter`, hãy dùng tổ hợp đó thay cho `Enter`.
 
-## Mười plugin tích hợp
+## Tám plugin tích hợp
 
-Chọn **Mới** để xem 5 plugin của v0.3.1. Bấm công tắc để dùng ngay, hoặc chọn **Tùy chỉnh → Lưu và bật**. Quay lại danh sách khi chưa lưu sẽ bỏ các chỉnh sửa.
+Chọn **Mới** để xem QuickCommands và ThemeEngine. Bấm công tắc để dùng ngay, hoặc chọn **Tùy chỉnh → Lưu và bật**. Quay lại danh sách khi chưa lưu sẽ bỏ các chỉnh sửa.
 
 | Plugin | Cách dùng |
 | --- | --- |
-| **ThemeEngine** | Chọn một trong 6 bảng màu hoặc phối màu riêng. Xem trước **Tối** và **Sáng**, chỉnh độ đậm nền và chọn có tô nền tin của bạn hay không. Có thể [nhập và xuất giao diện](#chia-sẻ-giao-diện). |
+| **QuickCommands** | [Đính kèm ảnh đại diện, tính toán, chia tiền và điền mẫu câu](#lệnh-nhanh). Gõ `/` trong ô soạn để xem gợi ý. |
+| **ThemeEngine** | [Đặt ảnh nền trên máy](#ảnh-nền-riêng), chọn một trong 6 bảng màu hoặc phối màu riêng. Xem trước **Tối** và **Sáng**, chỉnh độ đậm nền, màu tin gửi đi và [chia sẻ giao diện](#chia-sẻ-giao-diện). |
 | **BetterTimestamps** | Hiện giờ gửi đến từng giây theo múi giờ trên máy. Có thể thêm ngày tháng cạnh tên người gửi và luôn hiện giờ ở các tin liên tiếp. Ô hẹp chỉ hiện giờ để dành chỗ cho tên. |
 | **CharacterCounter** | Chọn đếm ký tự, từ hoặc byte UTF-8 ở ô soạn tin. Rê chuột lên con số để xem cả ba. Emoji ghép và chữ có dấu kết hợp được tính theo ký tự hiển thị. Đặt ngưỡng đổi màu để nhắc khi soạn dài; 0 là tắt cảnh báo. Bạn vẫn có thể gửi khi vượt ngưỡng. |
 | **CleanLinks** | Khi bản nháp có liên kết kèm tham số theo dõi, bấm biểu tượng chổi hoặc nhấp phải vào ô soạn → **Làm sạch liên kết**. Xem lại trước khi gửi. Nhấp phải vào tin chứa liên kết → **Sao chép liên kết sạch** để lấy bản đã lọc. |
 | **CopyQuote** | Nhấp phải vào tin văn bản → **Sao chép trích dẫn** để lấy tên hiển thị, thời gian và nội dung. Tùy chọn Markdown thêm `> ` vào đầu từng dòng. |
-| **CustomColors** | Nhấp phải vào ảnh đại diện → **Màu hội thoại**. Chọn một màu hoặc tự pha, rồi bấm **Lưu**. Màu áp dụng cho viền ảnh, tên trong tìm kiếm và tiêu đề; Rusla điều chỉnh độ tương phản theo giao diện sáng/tối. |
-| **KeywordAlert** | Trong **Tùy chỉnh**, nhập tối đa 32 từ khóa, cách nhau bằng dấu phẩy hoặc xuống dòng. Ví dụ: `deadline, khẩn`. Tin đến khớp từ khóa được đánh dấu trong chat. Tin mới còn có thông báo trong Rusla nếu hội thoại được phép báo tin. |
-| **QuickCommands** | Mỗi dòng một mẫu, ví dụ `/hen = Mình hẹn bạn lúc 9 giờ nhé!`. Gõ `/` để xem gợi ý. Gõ đúng tên lệnh, ví dụ `/hen`, để chuyển thành bản nháp. Lệnh mẫu không nhận tham số. |
 | **PersonalNotes** | Nhấp phải vào người hoặc nhóm → **Ghi chú riêng**. Nhập tối đa 2.048 ký tự. Bấm biểu tượng ghi chú cạnh tên để mở lại. Xóa hết rồi lưu để bỏ ghi chú. Ghi chú chỉ nằm trong cài đặt cục bộ, không gửi đến hội thoại. |
 | **StreamerMode** | Khi cửa sổ Rusla đang hoạt động, nhấn `Ctrl+Shift+S` để che trò chuyện, tên tài khoản và nội dung thông báo. Nhấn lại hoặc bấm **Hiện lại trò chuyện**. Trong lúc che, plugin tự tạo tạm dừng, tin đến vẫn được tính là chưa đọc. Nếu cần yêu cầu PIN khi mở lại, dùng tính năng khóa ứng dụng. |
 
-Tắt plugin vẫn giữ cấu hình. **Theo hội thoại** cũng cho phép mở ghi chú hoặc chọn màu cho cuộc trò chuyện đang xem.
+Tắt plugin vẫn giữ cấu hình. **Theo hội thoại** mở ghi chú cho cuộc trò chuyện đang xem.
 
 **Ví dụ CleanLinks:** `https://example.org/?id=42&utm_source=chat#lich` trở thành `https://example.org/?id=42#lich`. Plugin bỏ `utm_*`; bạn có thể tắt việc lọc thêm mã lượt nhấp như `fbclid`, `gclid` và mã chia sẻ `si` trên YouTube, Spotify. Những URL chứa tham số như `sig`, `X-Amz-Signature` hoặc `token` được giữ nguyên. Rusla tạm dừng xem trước liên kết khi có thể làm sạch bản nháp. Nếu bạn bấm gửi trực tiếp, nội dung vẫn như bạn đã gõ.
+
+### Lệnh nhanh
+
+Vào **QuickCommands → Tùy chỉnh → Lưu và bật**. Gõ lệnh rồi bấm **Điền** hoặc dùng phím gửi (`Enter` hay `Ctrl+Enter` theo cài đặt). Lần đầu tạo bản nháp. Bạn có thể sửa, hủy hoặc nhấn gửi lần nữa để gửi kết quả.
+
+| Ví dụ | Kết quả |
+| --- | --- |
+| `/avatar` | Đính kèm ảnh đại diện của bạn. |
+| `/avatar @Ngọc Anh` | Tìm trong cuộc trò chuyện đang mở. Có thể gõ không dấu. Nếu trùng tên, bấm vào đúng hàng hoặc dùng `↑` `↓` rồi `Tab`. |
+| `/math (120 + 30) × 15%` | `22.5`. Hỗ trợ `+`, `-`, `*`, `/`, `×`, `÷`, `^`, ngoặc, dấu thập phân `.` hoặc `,`. `15%` nghĩa là `0,15`. |
+| `/chia 350000 3` | `350.000 đ chia 3 người: 2 người 116.667 đ, 1 người 116.666 đ.` Nhập số đồng nguyên, không dùng dấu phân cách hàng nghìn. |
+| `/hen` | Điền mẫu đã lưu, ví dụ `/hen = Mình hẹn bạn lúc 9 giờ nhé!`. |
+
+Ảnh hiện kèm tên người được chọn ở khay đính kèm. Nhấn `Esc` để hủy khi đang chuẩn bị ảnh hoặc bấm vào ảnh đã đính kèm để bỏ. Chuyển cuộc trò chuyện sẽ hủy ảnh đang chuẩn bị hoặc chờ gửi. Phép tính sai hoặc chia cho 0 sẽ giữ nguyên lệnh để bạn sửa.
+
+Trong **Mẫu câu của bạn**, mỗi dòng là một mẫu `/lenh = Nội dung`, không nhận tham số. Có thể để trống. Nếu trước đây bạn đã dùng tên `avatar`, `math` hoặc `chia`, mẫu cũ vẫn hoạt động khi gọi không có tham số, plugin tự tạo đang bật vẫn nhận lệnh của nó. Đổi tên lệnh cũ để dùng đầy đủ lệnh tích hợp.
+
+### Ảnh nền riêng
+
+1. Mở **ThemeEngine → Tùy chỉnh** trong Rusla Mods, hoặc **Cài đặt → Giao diện → Hình nền trò chuyện → Mở ThemeEngine**. Bấm **Chọn ảnh…** và chọn PNG, JPEG hoặc WebP trên máy, tối đa 16 MiB, 25 megapixel và 8.192 px mỗi chiều.
+2. Chọn **Toàn khung chat** hoặc **Chỉ vùng tin nhắn**. **Lấp đầy** cắt phần thừa ở hai bên hoặc trên dưới. **Vừa ảnh** giữ trọn ảnh. Cả hai đều giữ tỉ lệ gốc.
+3. Chỉnh **Độ rõ** và **Làm mờ** rồi bấm **Lưu và bật** hoặc **Lưu thay đổi**. Để xóa nền, chọn **Bỏ ảnh** rồi lưu.
+
+Chỉ bạn thấy ảnh nền trên máy này. Rusla lưu đường dẫn riêng theo tài khoản, không tải ảnh lên Zalo và không đưa ảnh hay đường dẫn vào `.ruslatheme`. Nếu di chuyển hoặc xóa tệp, Rusla dùng màu nền; bấm **Đổi ảnh…** để chọn lại.
+
+ThemeEngine lấy cảm hứng từ cách đặt ảnh nền và làm mờ của [BetterDiscord Themes](https://betterdiscord.app/themes). Rusla dùng giao diện Rust và định dạng `.ruslatheme` riêng, không chạy tệp `.theme.css` của Discord.
 
 ### Chia sẻ giao diện
 

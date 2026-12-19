@@ -5517,7 +5517,7 @@ impl ZaloGuiApp {
                                                 ui,
                                                 inner_w,
                                                 "Hình nền trò chuyện",
-                                                None,
+                                                Some("Dùng ThemeEngine để chọn ảnh trên máy và chỉnh độ mờ riêng cho tài khoản này."),
                                                 None,
                                                 pal,
                                             );
@@ -5532,6 +5532,10 @@ impl ZaloGuiApp {
                                                     &mut self.settings.use_avatar_as_wallpaper,
                                                     pal,
                                                 );
+                                                let label = if self.mods_editing() { "Quay lại Rusla Mods" } else { "Mở ThemeEngine" };
+                                                if settings_btn_secondary(ui, label, pal).clicked() {
+                                                    self.open_mod_tool(crate::mods::Builtin::ThemeEngine, pal.is_dark);
+                                                }
                                             });
                                             ui.add_space(16.0);
 
@@ -8820,6 +8824,7 @@ impl ZaloGuiApp {
         {
             if let Some(tx) = WORKER_TX.get() {
                 let _ = tx.send(WorkerCmd::FetchGroupMembers {
+                    epoch: self.active_account_epoch,
                     group_id: call.partner_id.clone(),
                 });
             }

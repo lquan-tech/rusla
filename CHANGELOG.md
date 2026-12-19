@@ -5,6 +5,15 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-20
+
+### Rusla Mods
+
+- **QuickCommands** giữ mẫu câu và thêm `/avatar`, `/avatar @tên`, `/math` và `/chia`. Xem lại ảnh hoặc kết quả trong bản nháp trước khi gửi.
+- **ThemeEngine** cho chọn ảnh nền trên máy, chỉnh độ rõ, làm mờ, cách căn ảnh và phạm vi hiển thị theo tài khoản. Ảnh và đường dẫn không đi kèm tệp chia sẻ `.ruslatheme`.
+- Gỡ **KeywordAlert** và **CustomColors**. Khi nâng cấp, Rusla giữ mẫu câu, ghi chú, plugin tự tạo và các tùy chọn khác.
+- Giảm việc đếm lại ký tự, kiểm tra liên kết và sao chép thông tin thành viên khi vẽ lại khung chat.
+
 ## [0.3.1] - 2026-12-19
 
 ### Rusla Mods

@@ -1060,13 +1060,25 @@ pub(super) fn format_time_divider_label(msg: &ChatMessage) -> String {
 }
 
 /// Date rules span the stream, even when the next message is short.
-pub(super) fn render_date_divider(ui: &mut egui::Ui, msg: &ChatMessage, pal: &ThemePalette) {
+pub(super) fn render_date_divider(
+    ui: &mut egui::Ui,
+    msg: &ChatMessage,
+    pal: &ThemePalette,
+    wallpaper: bool,
+) {
     let label = format_time_divider_label(msg);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::hover());
+    let plate = wallpaper.then(|| ui.painter().add(egui::Shape::Noop));
     let text = ui.painter().text(
         rect.center(), egui::Align2::CENTER_CENTER, label,
-        FontId::new(11.5, font_family_semibold()), pal.text_muted,
+        FontId::new(11.5, font_family_semibold()),
+        if wallpaper { pal.text_primary } else { pal.text_muted },
     );
+    if let Some(idx) = plate {
+        ui.painter().set(idx, egui::Shape::rect_filled(
+            text.expand2(Vec2::new(8.0, 3.0)), 10.0, pal.bg_chat_canvas.gamma_multiply(0.84),
+        ));
+    }
     if text.width() + 24.0 < rect.width() {
         let stroke = Stroke::new(1.0_f32, pal.border);
         ui.painter().hline(rect.left()..=text.left() - 10.0, rect.center().y, stroke);
@@ -6166,7 +6178,7 @@ pub(super) fn render_chat_bubble(
     thread_name: &str,
     sender_avatar: Option<&str>,
     pal: &ThemePalette,
-    mods: &crate::mods::Profile,
+    mods_ui: &super::mods_ui::ModsUi,
     sticker_textures: &HashMap<String, TextureHandle>,
     loading_stickers: &mut HashSet<String>,
     failed_stickers: &HashMap<String, (u8, std::time::Instant)>,
@@ -6184,6 +6196,7 @@ pub(super) fn render_chat_bubble(
     md: MdOptions,
     voice_playback: Option<&VoicePlaybackView<'_>>,
 ) -> Option<BubbleAction> {
+    let mods = &mods_ui.profile;
     let avatar_size = if ui.available_width() < 360.0 { 32.0 } else { 38.0 };
     let avatar_gap = 12.0;
     let column_width = (ui.available_width() - avatar_size - avatar_gap).max(0.0);
@@ -6544,6 +6557,7 @@ pub(super) fn render_chat_bubble(
         "Thành viên"
     };
     let highlight = ui.painter().add(egui::Shape::Noop);
+    let mut readable_width = 0.0_f32;
     let row = ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = avatar_gap;
         let slot_h = if prev_same_sender { 1.0 } else { avatar_size };
@@ -6648,6 +6662,7 @@ pub(super) fn render_chat_bubble(
                     reaction_action.or(quote_action).or(sender_action).or(card_action)
                 });
             let rect = body.response.rect;
+            readable_width = ui.min_rect().width().max(rect.width());
             if check_bubble_double_click_reply(ui, rect, has_interactive_card, vanished) {
                 return Some(BubbleAction::Reply);
             }
@@ -6689,6 +6704,12 @@ pub(super) fn render_chat_bubble(
                 pal.bg_chat_canvas.lerp_to_gamma(pal.bg_app, 0.38),
             ),
         );
+    } else if mods_ui.has_wallpaper() {
+        let mut plate = bounds;
+        plate.set_right((plate.left() + avatar_size + avatar_gap + readable_width).min(bounds.right()));
+        ui.painter().set(highlight, egui::Shape::rect_filled(
+            plate.expand2(Vec2::new(7.0, 2.0)), 8.0, pal.bg_chat_canvas.gamma_multiply(0.84),
+        ));
     }
     if prev_same_sender
         && (hovered

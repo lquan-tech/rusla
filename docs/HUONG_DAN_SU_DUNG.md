@@ -81,9 +81,12 @@ Trên macOS và Linux, mở app từ menu ứng dụng hay từ terminal ở b�
 
 ### 2.5. Rusla Mods (từ v0.3.0)
 
-Mở **Cài đặt → Rusla Mods** sau khi đăng nhập. Bật **QuickCommands**, gõ `/chao` và nhấn phím gửi một lần để điền bản nháp. Bạn có thể sửa nội dung trước khi gửi. Bật **PersonalNotes** hoặc **CustomColors** rồi nhấp phải vào ảnh đại diện để ghi chú hoặc đổi màu. Nhấn `Ctrl+Shift+S` để che hoặc hiện lại trò chuyện.
+Mở **Cài đặt → Rusla Mods** sau khi đăng nhập. Chọn **Mới** để tìm QuickCommands và ThemeEngine, rồi chọn **Tùy chỉnh → Lưu và bật** cho tài khoản hiện tại.
 
-Từ v0.3.1, chọn **Mới** để phối màu với **ThemeEngine**, hiện giờ đến từng giây, đếm ký tự, làm sạch liên kết hoặc sao chép trích dẫn. Chọn **Tùy chỉnh → Lưu và bật** để áp dụng cho tài khoản hiện tại.
+- **QuickCommands:** gõ `/chao` để điền mẫu câu, `/avatar` để đính kèm ảnh của bạn, `/avatar @tên` để chọn người trong hội thoại, `/math 12*3` để tính hoặc `/chia 350000 3` để chia tiền. Nhấn phím gửi một lần để xem lại, lần nữa để gửi.
+- **ThemeEngine:** chọn ảnh nền trên máy, căn ảnh, chỉnh độ mờ và phối màu. Chỉ bạn thấy thay đổi.
+- **PersonalNotes:** nhấp phải vào ảnh đại diện để ghi chú riêng. **StreamerMode:** nhấn `Ctrl+Shift+S` để che hoặc hiện lại trò chuyện.
+- Các plugin khác cho phép hiện giờ đến từng giây, đếm ký tự, làm sạch liên kết hoặc sao chép trích dẫn.
 
 Chọn **+ Tạo plugin** để thử mẫu, hoặc **Cài từ tệp** để mở gói `.ruslaplugin`. Xem [cách cấu hình, viết plugin và khởi động ở chế độ an toàn](RUSLA_MODS.md).
 
