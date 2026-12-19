@@ -14,7 +14,7 @@
 - **Chuyển hội thoại:** bấm ảnh đại diện trên thanh trái để mở ngay. Nhấp phải để ghim hoặc tắt thông báo. Ảnh của bạn ở cuối thanh mở menu tài khoản.
 - **Tìm kiếm:** nhấn `Ctrl+K`, bấm **Tìm hội thoại** trên thanh tiêu đề hoặc bấm logo Rusla. Gõ tên, nội dung tin nhắn hoặc số điện thoại. Dùng `↑` / `↓` và `Enter` để chọn, `Esc` để đóng.
 - **Gom cuộc trò chuyện:** kéo ảnh đại diện của một người lên người khác, rồi kéo thêm người vào thư mục. Bấm thư mục để chọn người, nhấp phải để đổi tên hoặc tách người. Thư mục chỉ lưu trên máy, không tạo nhóm Zalo.
-- **[Rusla Mods](docs/RUSLA_MODS.md) (từ v0.3.0):** mở **Cài đặt → Rusla Mods** để bật plugin theo tài khoản, thử mẫu lệnh `/chao`, ghi chú riêng hoặc tự viết và chia sẻ plugin Rhai.
+- **[Rusla Mods](docs/RUSLA_MODS.md):** mở **Cài đặt → Rusla Mods** để chọn trong 10 plugin tích hợp theo tài khoản, tự viết plugin Rhai hoặc chia sẻ bảng màu. Từ v0.3.1, chọn **Mới** để thử ThemeEngine và 4 công cụ nhắn tin.
 - **Cập nhật:** Rusla kiểm tra [lquan-tech/rusla](https://github.com/lquan-tech/rusla/releases) khi mở và mỗi 30 phút. Chọn **Cài Rusla** khi có thông báo hoặc vào **Cài đặt → Cập nhật** để kiểm tra ngay. Ứng dụng xác minh SHA-256 trước khi thay tệp và khởi động lại.
 - **Chuyển từ bản cũ:** nếu nguồn cập nhật vẫn là ctdozlite, chọn **Thoát hoàn toàn** ở khay hệ thống rồi thay tệp chạy bằng `Rusla.exe` mới một lần.
 

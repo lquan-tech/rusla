@@ -83,6 +83,8 @@ Trên macOS và Linux, mở app từ menu ứng dụng hay từ terminal ở b�
 
 Mở **Cài đặt → Rusla Mods** sau khi đăng nhập. Bật **QuickCommands**, gõ `/chao` và nhấn phím gửi một lần để điền bản nháp. Bạn có thể sửa nội dung trước khi gửi. Bật **PersonalNotes** hoặc **CustomColors** rồi nhấp phải vào ảnh đại diện để ghi chú hoặc đổi màu. Nhấn `Ctrl+Shift+S` để che hoặc hiện lại trò chuyện.
 
+Từ v0.3.1, chọn **Mới** để phối màu với **ThemeEngine**, hiện giờ đến từng giây, đếm ký tự, làm sạch liên kết hoặc sao chép trích dẫn. Chọn **Tùy chỉnh → Lưu và bật** để áp dụng cho tài khoản hiện tại.
+
 Chọn **+ Tạo plugin** để thử mẫu, hoặc **Cài từ tệp** để mở gói `.ruslaplugin`. Xem [cách cấu hình, viết plugin và khởi động ở chế độ an toàn](RUSLA_MODS.md).
 
 ---

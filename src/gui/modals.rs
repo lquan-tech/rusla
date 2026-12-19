@@ -5150,6 +5150,9 @@ impl ZaloGuiApp {
                                                 ui.set_max_width(card_w);
                                                 let mut color_changed = false;
 
+                                                if self.mods.profile.on(crate::mods::Builtin::ThemeEngine) {
+                                                    ui.colored_label(pal.primary_hover, "ThemeEngine đang bật. Tắt trong Rusla Mods để dùng các màu bên dưới.");
+                                                }
                                                 ui.label(
                                                     RichText::new("Bảng màu gợi ý")
                                                         .color(pal.text_secondary)

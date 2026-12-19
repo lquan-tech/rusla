@@ -1,6 +1,7 @@
 //! Desktop adapter for Rusla Mods. All script callbacks run outside the UI thread.
 
 mod panel;
+mod tools;
 
 use super::*;
 use crate::mods::{
@@ -137,7 +138,7 @@ impl ModsUi {
         self.profile.command(text, self.safe_mode).is_some()
     }
 
-    // Untouched command output must not trigger link lookups or sticker searches.
+    // Untouched plugin drafts must not trigger link lookups or sticker searches.
     pub(super) fn is_local_draft(&mut self, composer: Id, text: &str) -> bool {
         let Some(mark) = self.local_drafts.get(&composer) else {
             return false;
@@ -191,12 +192,14 @@ impl ZaloGuiApp {
                 self.toast_notice = None;
                 self.toast_reveal_path = None;
             }
-            let profile = self
+            let profile: Profile = self
                 .settings
                 .mods_by_uin
                 .get(active)
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
                 .unwrap_or_default();
+            self.theme_dirty |=
+                self.mods.profile.on(Builtin::ThemeEngine) || profile.on(Builtin::ThemeEngine);
             self.mods = ModsUi {
                 account: active.to_owned(),
                 epoch: self.active_account_epoch,
@@ -402,9 +405,7 @@ impl ZaloGuiApp {
             return;
         };
         let id = self.composer_input_id(&thread.id, thread.is_group);
-        if !text.starts_with('/') {
-            self.mods.local_drafts.insert(id, Id::new(text.as_str()));
-        }
+        self.mods.local_drafts.insert(id, Id::new(text.as_str()));
         self.input_message = text;
         ensure_cjk_font(ctx, std::iter::once(self.input_message.as_str()));
         if let Some(mut state) = egui::TextEdit::load_state(ctx, id) {

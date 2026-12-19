@@ -5,6 +5,15 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-19
+
+### Rusla Mods
+
+- Thêm bộ lọc **Mới** trong **Cài đặt → Rusla Mods**. Năm plugin mới đều tắt mặc định và lưu tùy chọn theo tài khoản.
+- **ThemeEngine** có 6 bảng màu, xem trước sáng/tối, tùy chỉnh màu nền, màu nhấn, tin nhắn gửi đi và chia sẻ tệp `.ruslatheme`.
+- **BetterTimestamps** hiện ngày và giây, **CharacterCounter** đếm ký tự, từ hoặc byte trong ô soạn tin.
+- **CleanLinks** bỏ tham số theo dõi khi bạn chọn làm sạch bản nháp hoặc sao chép liên kết. **CopyQuote** sao chép trích dẫn kèm người gửi và thời gian, hỗ trợ Markdown.
+
 ## [0.3.0] - 2026-12-19
 
 ### Rusla Mods

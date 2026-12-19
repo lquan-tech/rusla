@@ -144,6 +144,61 @@ impl ThemePalette {
         }
     }
 
+    pub(super) fn mod_theme(dark: bool, theme: crate::mods::Theme) -> Self {
+        let mut pal = if dark { Self::dark() } else { Self::light() };
+        let rgb = |[r, g, b]: [u8; 3]| Color32::from_rgb(r, g, b);
+        let surface = rgb(theme.surface);
+        // Even a pure white surface plus an outgoing tint needs room for light text.
+        let tint = f32::from(theme.strength.min(100)) * if dark { 0.0017 } else { 0.0012 };
+        for color in [
+            &mut pal.bg_app,
+            &mut pal.bg_sidebar,
+            &mut pal.bg_chat_canvas,
+            &mut pal.bg_elevated,
+            &mut pal.bg_hover,
+            &mut pal.bg_input,
+            &mut pal.bg_input_track,
+            &mut pal.code_bg,
+            &mut pal.border,
+        ] {
+            *color = color.lerp_to_gamma(surface, tint);
+        }
+        let readable = |mut color: Color32, bg: Color32, ratio: f32| {
+            let target = if dark { Color32::WHITE } else { Color32::BLACK };
+            for _ in 0..16 {
+                if contrast_ratio(color, bg) >= ratio {
+                    return color;
+                }
+                color = color.lerp_to_gamma(target, 0.13);
+            }
+            target
+        };
+        let accent = rgb(theme.accent);
+        pal.primary = readable(accent, pal.bg_elevated, 3.0);
+        pal.primary_fg = if contrast_ratio(pal.primary, Color32::WHITE) >= 4.5 {
+            Color32::WHITE
+        } else {
+            Color32::BLACK
+        };
+        pal.bg_selected = pal.bg_elevated.lerp_to_gamma(accent, if dark { 0.22 } else { 0.14 });
+        pal.primary_hover = readable(accent, pal.bg_elevated, 5.0);
+        pal.accent_online = readable(pal.accent_online, pal.bg_elevated, 4.5);
+        pal.warning = readable(pal.warning, pal.bg_elevated, 4.5);
+        pal.text_secondary = readable(pal.text_secondary, pal.bg_elevated, 4.5);
+        pal.text_muted = readable(pal.text_muted, pal.bg_elevated, 4.5);
+        pal.bubble_in_bg = pal.bg_chat_canvas;
+        pal.bubble_in_meta = pal.text_muted;
+        pal.bubble_out_bg = if theme.bubbles {
+            pal.bg_chat_canvas.lerp_to_gamma(accent, if dark { 0.19 } else { 0.11 })
+        } else {
+            pal.bg_chat_canvas
+        };
+        pal.bubble_out_text = readable(pal.bubble_out_text, pal.bubble_out_bg, 4.5);
+        pal.bubble_out_meta = readable(pal.bubble_out_meta, pal.bubble_out_bg, 4.5);
+        pal.link_text = readable(pal.primary_hover, pal.bubble_out_bg, 4.5);
+        pal
+    }
+
     pub(super) fn apply_to_ctx_with_anim(
         &self,
         ctx: &egui::Context,

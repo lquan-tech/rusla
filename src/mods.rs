@@ -1,5 +1,6 @@
 //! Account-local Rusla Mods preferences and the portable plugin format.
 
+mod builtins;
 mod runtime;
 
 use serde::{Deserialize, Serialize};
@@ -7,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+pub use builtins::{CounterUnit, TextCount, Theme, ToolOptions};
 pub use runtime::{preview, Event, Output, Runtime};
 
 const MAX_PLUGINS: usize = 24;
@@ -22,15 +24,25 @@ pub enum Builtin {
     QuickCommands,
     PersonalNotes,
     StreamerMode,
+    ThemeEngine,
+    BetterTimestamps,
+    CharacterCounter,
+    CleanLinks,
+    CopyQuote,
 }
 
 impl Builtin {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 10] = [
         Self::CustomColors,
         Self::KeywordAlert,
         Self::QuickCommands,
         Self::PersonalNotes,
         Self::StreamerMode,
+        Self::ThemeEngine,
+        Self::BetterTimestamps,
+        Self::CharacterCounter,
+        Self::CleanLinks,
+        Self::CopyQuote,
     ];
 
     pub fn id(self) -> &'static str {
@@ -40,6 +52,12 @@ impl Builtin {
             Self::QuickCommands => "quick-commands",
             Self::PersonalNotes => "personal-notes",
             Self::StreamerMode => "streamer-mode",
+            // New native IDs must not invalidate scripts already installed on v0.3.0.
+            Self::ThemeEngine => "native:theme-engine",
+            Self::BetterTimestamps => "native:better-timestamps",
+            Self::CharacterCounter => "native:character-counter",
+            Self::CleanLinks => "native:clean-links",
+            Self::CopyQuote => "native:copy-quote",
         }
     }
 }
@@ -166,6 +184,7 @@ pub struct Installed {
 #[serde(default)]
 pub struct Profile {
     pub enabled: BTreeSet<Builtin>,
+    pub tools: ToolOptions,
     pub keywords: Vec<String>,
     pub commands: BTreeMap<String, String>,
     pub colors: BTreeMap<String, [u8; 3]>,
@@ -177,6 +196,7 @@ impl Default for Profile {
     fn default() -> Self {
         Self {
             enabled: BTreeSet::new(),
+            tools: ToolOptions::default(),
             keywords: vec!["deadline".into(), "khẩn".into()],
             commands: BTreeMap::from([
                 (

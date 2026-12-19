@@ -1242,7 +1242,7 @@ dependencies = [
 
 [[package]]
 name = "ctdozlite"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm",
@@ -1294,6 +1294,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-tungstenite",
+ "unicode-segmentation",
  "wasmtime",
  "wayland-backend",
  "wayland-client",

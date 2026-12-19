@@ -6408,6 +6408,8 @@ impl ZaloGuiApp {
                     };
                     let show_suggestions = composer_active && mod_commands.is_empty()
                         && !self.mods.is_local_draft(composer_id, &self.input_message);
+                    let can_clean = composer_active && mod_commands.is_empty()
+                        && self.mods.profile.clean_links(&self.input_message).is_some();
                     let composer_cursor_char =
                         egui::TextEdit::load_state(ui.ctx(), composer_id)
                             .and_then(|st| st.cursor.char_range())
@@ -6504,7 +6506,7 @@ impl ZaloGuiApp {
                     }
 
                     let contextual_stickers = if show_suggestions { self.resolve_contextual_sticker_suggestions(ctx) } else { Vec::new() };
-                    let composer_link_preview = if show_suggestions {
+                    let composer_link_preview = if show_suggestions && !can_clean {
                         self.resolve_composer_link_preview(ctx)
                     } else {
                         None
@@ -6610,7 +6612,18 @@ impl ZaloGuiApp {
                     let tools_id = composer_id.with("media_toolbar");
                     let tools_open = ctx.data(|d| d.get_temp::<bool>(tools_id)).unwrap_or(false);
                     let show_tools = tools_open || self.voice_recorder.is_some();
-                    let comp_layout = compute_composer_layout(central_rect.width(), is_narrow_w);
+                    let mut comp_layout = compute_composer_layout(central_rect.width(), is_narrow_w);
+                    let show_brush = can_clean && comp_layout.input_w >= 118.0;
+                    if show_brush {
+                        comp_layout.input_w -= comp_layout.action_w + comp_layout.gap_x;
+                    }
+                    let show_counter = self.mods.profile.on(crate::mods::Builtin::CharacterCounter)
+                        && comp_layout.input_w >= 135.0;
+                    let counter_w = 45.0;
+                    if show_counter {
+                        comp_layout.input_w -= counter_w + comp_layout.gap_x;
+                    }
+                    comp_layout.text_desired_w = (comp_layout.input_w - 8.0).max(0.0);
                     let approx_chars_per_line = (comp_layout.input_w / 7.5).max(12.0) as usize;
                     let composer_lines = self
                         .input_message
@@ -7024,6 +7037,7 @@ impl ZaloGuiApp {
                                                         display_sender_fallback,
                                                         sender_ava_opt,
                                                         &self.mods.bubble_palette(msg, *pal),
+                                                        &self.mods.profile,
                                                         &self.sticker_textures,
                                                         &mut self.loading_stickers,
                                                         &self.failed_stickers,
@@ -8948,6 +8962,19 @@ impl ZaloGuiApp {
                                                 }
                                             }
 
+                                            if show_counter {
+                                                self.mods.render_counter(ui, &self.input_message, pal, counter_w);
+                                            }
+                                            if show_brush {
+                                                let (rect, brush) = ui.allocate_exact_size(action_size, Sense::click());
+                                                draw_lucide_icon(ui.painter(), rect.center(), lucide::PAINTBRUSH, 18.0, pal.primary_hover);
+                                                if brush.on_hover_cursor(CursorIcon::PointingHand)
+                                                    .on_hover_text("Làm sạch liên kết trong bản nháp").clicked()
+                                                    && !is_ime_busy && !resp.changed()
+                                                {
+                                                    self.clean_composer_links(ctx);
+                                                }
+                                            }
                                             let (smile, sticker) = ui.allocate_exact_size(action_size, Sense::click());
                                             sticker_btn_rect = smile;
                                             let smile_color = if self.sticker_picker_open || sticker.hovered() {
@@ -9075,6 +9102,12 @@ impl ZaloGuiApp {
                                     }
                                     response.context_menu(|ui| {
                                         style_context_menu(ui, pal, 234.0);
+                                        if can_clean && !is_ime_busy && context_menu_item(
+                                            ui, Some(lucide::PAINTBRUSH), "Làm sạch liên kết", pal, false,
+                                        ).clicked() {
+                                            self.clean_composer_links(ctx);
+                                            ui.close_menu();
+                                        }
                                         if context_menu_item(
                                             ui,
                                             Some(lucide::IMAGE),

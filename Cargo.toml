@@ -1,6 +1,6 @@
 [package]
 name = "ctdozlite"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 authors = ["TIPC1110 <tienichpc1110@gmail.com>", "Đỗ Thành (thanhdo1110) <https://github.com/thanhdo1110>"]
 description = "Rusla — native Rust Zalo client with local conversation folders, based on ctdozlite"
@@ -38,6 +38,7 @@ qrcode = { version = "0.14.1", default-features = false }
 eframe = { version = "0.29", default-features = false, features = ["default_fonts", "glow"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff", "tga", "qoi", "pnm"] }
 ratatui = "0.29"
+unicode-segmentation = "1"
 crossterm = "0.28"
 rusqlite = { version = "0.32", features = ["bundled", "blob"] }
 cpal = "0.15"

@@ -1,11 +1,13 @@
 //! Plugin catalogue, settings, per-chat tools and the Rhai editor.
 
 use super::*;
+use crate::mods::{Theme, ToolOptions};
 
 #[derive(Default, PartialEq, Eq, Clone, Copy)]
 enum Filter {
     #[default]
     All,
+    New,
     Enabled,
     Disabled,
     Local,
@@ -13,6 +15,11 @@ enum Filter {
 
 enum Editor {
     Options(Builtin, String),
+    Tools {
+        kind: Builtin,
+        options: ToolOptions,
+        dark: bool,
+    },
     Chat {
         key: String,
         notes: bool,
@@ -28,6 +35,8 @@ enum Editor {
 
 enum PanelResult {
     Imported(Plugin),
+    ThemeImported(Theme),
+    ThemeExported(String),
     Validated(Plugin, Option<String>),
     Preview(String),
     Exported,
@@ -115,6 +124,25 @@ impl Panel {
             result.unwrap_or(Ok(PanelResult::Cancelled))
         });
     }
+
+    fn pick_theme(&mut self, ctx: &egui::Context, action: tools::ThemeFile) {
+        self.run(ctx, "Đang chọn giao diện…", move || {
+            if let tools::ThemeFile::Export(theme) = action {
+                let Some(dir) = pick_native_folder_dialog("Chọn thư mục để xuất giao diện")
+                else {
+                    return Ok(PanelResult::Cancelled);
+                };
+                let path = theme.export(&dir)?;
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                Ok(PanelResult::ThemeExported(name.into_owned()))
+            } else {
+                let Some(file) = attachments::pick_single_file() else {
+                    return Ok(PanelResult::Cancelled);
+                };
+                Theme::read_file(&file).map(PanelResult::ThemeImported)
+            }
+        });
+    }
 }
 
 impl ZaloGuiApp {
@@ -136,6 +164,19 @@ impl ZaloGuiApp {
                 );
             }
             Ok(PanelResult::Exported) => panel.info("Đã xuất tệp .ruslaplugin."),
+            Ok(PanelResult::ThemeImported(theme)) => {
+                if let Some(Editor::Tools {
+                    kind: Builtin::ThemeEngine,
+                    options,
+                    ..
+                }) = &mut panel.editor
+                {
+                    options.theme = theme;
+                    panel.reveal_result = false;
+                    panel.info("Đã nhập giao diện. Xem trước rồi lưu để áp dụng.");
+                }
+            }
+            Ok(PanelResult::ThemeExported(name)) => panel.info(format!("Đã xuất {name}.")),
             Ok(PanelResult::Preview(msg)) => panel.info(msg),
             Ok(PanelResult::Validated(plugin, original)) => {
                 let id = plugin.id.clone();
@@ -196,7 +237,43 @@ fn builtin_info(kind: Builtin) -> (&'static str, &'static str, &'static str) {
             "Che cửa sổ chat và nội dung thông báo. Ctrl + Shift + S.",
             lucide::SHIELD_CHECK,
         ),
+        Builtin::ThemeEngine => (
+            "ThemeEngine",
+            "Phối màu giao diện sáng và tối, nhập và chia sẻ chủ đề.",
+            lucide::SPARKLES,
+        ),
+        Builtin::BetterTimestamps => (
+            "BetterTimestamps",
+            "Hiện giờ gửi đến từng giây, kèm ngày tháng nếu cần.",
+            lucide::CLOCK,
+        ),
+        Builtin::CharacterCounter => (
+            "CharacterCounter",
+            "Đếm ký tự, từ và byte khi soạn tin. Đổi màu khi chạm ngưỡng.",
+            lucide::SLIDERS,
+        ),
+        Builtin::CleanLinks => (
+            "CleanLinks",
+            "Gỡ tham số theo dõi khỏi liên kết trước khi gửi hoặc sao chép.",
+            lucide::LINK,
+        ),
+        Builtin::CopyQuote => (
+            "CopyQuote",
+            "Sao chép trích dẫn kèm người gửi và thời gian từ menu chuột phải.",
+            lucide::QUOTE,
+        ),
     }
+}
+
+fn is_new_tool(kind: Builtin) -> bool {
+    matches!(
+        kind,
+        Builtin::ThemeEngine
+            | Builtin::BetterTimestamps
+            | Builtin::CharacterCounter
+            | Builtin::CleanLinks
+            | Builtin::CopyQuote
+    )
 }
 
 fn primary(ui: &mut egui::Ui, label: &str, pal: &ThemePalette) -> bool {
@@ -272,16 +349,17 @@ impl Card<'_> {
     fn render(&self, ui: &mut egui::Ui, pal: &ThemePalette, mods: &ModsUi) -> Option<Action> {
         let mut action = None;
         let color = match self.builtin {
-            Some(Builtin::CustomColors) => {
+            Some(Builtin::CustomColors | Builtin::ThemeEngine) => {
                 if pal.is_dark {
                     Color32::from_rgb(187, 148, 255)
                 } else {
                     Color32::from_rgb(133, 68, 205)
                 }
             }
-            Some(Builtin::KeywordAlert) => pal.warning,
+            Some(Builtin::KeywordAlert | Builtin::CharacterCounter) => pal.warning,
             Some(Builtin::StreamerMode) => pal.danger_text,
-            Some(Builtin::PersonalNotes) => pal.accent_online,
+            Some(Builtin::PersonalNotes | Builtin::CleanLinks) => pal.accent_online,
+            Some(Builtin::BetterTimestamps) => pal.link_text,
             _ => pal.primary_hover,
         };
         let border = if self.active {
@@ -459,6 +537,7 @@ impl ModsUi {
             ui.spacing_mut().item_spacing.x = 5.0;
             for (filter, label) in [
                 (Filter::All, "Tất cả"),
+                (Filter::New, "Mới"),
                 (Filter::Enabled, "Đang bật"),
                 (Filter::Disabled, "Đã tắt"),
                 (Filter::Local, "Tự tạo"),
@@ -487,7 +566,11 @@ impl ModsUi {
                     icon,
                     id: b.id(),
                     active: self.profile.on(b),
-                    author: "Rusla  ·  Tích hợp".into(),
+                    author: if is_new_tool(b) {
+                        "Rusla  ·  Tích hợp  ·  Mới".into()
+                    } else {
+                        "Rusla  ·  Tích hợp".into()
+                    },
                     permissions: String::new(),
                 }
             })
@@ -507,6 +590,7 @@ impl ModsUi {
             .filter(|c| {
                 let visible = match self.panel.filter {
                     Filter::All => true,
+                    Filter::New => c.builtin.is_some_and(is_new_tool),
                     Filter::Enabled => c.active,
                     Filter::Disabled => !c.active,
                     Filter::Local => c.builtin.is_none(),
@@ -675,6 +759,10 @@ impl ZaloGuiApp {
                     return;
                 }
                 Action::Toggle(b, active) => {
+                    if b == Builtin::ThemeEngine {
+                        self.theme_dirty = true;
+                        ui.ctx().request_repaint();
+                    }
                     if active {
                         self.mods.profile.enabled.insert(b);
                     } else {
@@ -693,6 +781,14 @@ impl ZaloGuiApp {
                         self.mods.errors.remove(&id);
                     }
                     self.mods.reload(ui.ctx());
+                }
+                Action::Configure(kind) if is_new_tool(kind) => {
+                    self.mods.panel.editor = Some(Editor::Tools {
+                        kind,
+                        options: self.mods.profile.tools,
+                        dark: pal.is_dark,
+                    });
+                    return;
                 }
                 Action::Configure(kind) => {
                     let text = match kind {
@@ -746,7 +842,7 @@ impl ZaloGuiApp {
             return;
         };
         let heading = match &editor {
-            Editor::Options(kind, _) => builtin_info(*kind).0,
+            Editor::Options(kind, _) | Editor::Tools { kind, .. } => builtin_info(*kind).0,
             Editor::Chat { notes: true, .. } => "Ghi chú riêng",
             Editor::Chat { .. } => "Màu hội thoại",
             Editor::Script {
@@ -772,6 +868,34 @@ impl ZaloGuiApp {
         }
         let mut saved = false;
         match &mut editor {
+            Editor::Tools {
+                kind,
+                options,
+                dark,
+            } => {
+                if let Some(action) = tools::edit_options(ui, *kind, options, dark, pal) {
+                    self.mods.panel.status = None;
+                    self.mods.panel.pick_theme(ui.ctx(), action);
+                }
+                ui.add_space(6.0);
+                let active = self.mods.profile.on(*kind);
+                ui.horizontal_wrapped(|ui| {
+                    if !active && primary(ui, "Lưu và bật", pal) {
+                        self.mods.profile.enabled.insert(*kind);
+                        saved = true;
+                    }
+                    saved |= if active {
+                        primary(ui, "Lưu thay đổi", pal)
+                    } else {
+                        ui.button("Lưu khi đang tắt").clicked()
+                    };
+                });
+                if saved {
+                    self.mods.profile.tools = *options;
+                    self.theme_dirty |= *kind == Builtin::ThemeEngine;
+                    ui.ctx().request_repaint();
+                }
+            }
             Editor::Options(kind, text) => {
                 if matches!(kind, Builtin::QuickCommands | Builtin::KeywordAlert) {
                     let commands = *kind == Builtin::QuickCommands;

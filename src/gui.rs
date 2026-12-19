@@ -4418,6 +4418,10 @@ impl ZaloGuiApp {
     }
 
     pub(super) fn refresh_cached_palette(&mut self) {
+        if self.mods.profile.on(crate::mods::Builtin::ThemeEngine) {
+            self.cached_palette = ThemePalette::mod_theme(self.dark_mode, self.mods.profile.tools.theme);
+            return;
+        }
         let mut pal = ThemePalette::load_with_custom_override(self.dark_mode);
         pal.apply_custom_colors(
             self.settings.custom_primary_color.as_deref(),
@@ -9337,16 +9341,6 @@ impl ZaloGuiApp {
         {
             self.theme_dirty = true;
         }
-        if self.theme_dirty {
-            self.refresh_cached_palette();
-            self.cached_palette.apply_to_ctx_with_anim(
-                ctx,
-                self.settings.animations_enabled,
-                self.settings.normalized_animation_speed(),
-            );
-            self.theme_dirty = false;
-        }
-
         let (now_ui, has_user_input) = ctx.input(|i| {
             let active = !i.events.is_empty()
                 || i.pointer.any_pressed()
@@ -9364,6 +9358,15 @@ impl ZaloGuiApp {
         self.handle_streamer_shortcut(ctx);
         self.check_events(ctx);
         self.sync_mod_account(ctx);
+        if self.theme_dirty {
+            self.refresh_cached_palette();
+            self.cached_palette.apply_to_ctx_with_anim(
+                ctx,
+                self.settings.animations_enabled,
+                self.settings.normalized_animation_speed(),
+            );
+            self.theme_dirty = false;
+        }
         self.receive_mod_outputs(ctx);
         if self
             .voice_player

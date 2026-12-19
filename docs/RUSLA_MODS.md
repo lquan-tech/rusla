@@ -1,4 +1,4 @@
-# Rusla Mods · v0.3.0
+# Rusla Mods · v0.3.1
 
 Sau khi đăng nhập, mở **Cài đặt → Rusla Mods**. Tất cả plugin đều tắt mặc định. Mỗi tài khoản có danh sách plugin, trạng thái bật/tắt và cấu hình riêng trên máy.
 
@@ -8,10 +8,17 @@ Sau khi đăng nhập, mở **Cài đặt → Rusla Mods**. Tất cả plugin đ
 2. Bấm **Cài plugin** rồi bật công tắc trên thẻ **Viết hoa** trong mục **Tự tạo**.
 3. Trong một cuộc trò chuyện, gõ `/hoa hẹn gặp lại` rồi nhấn `Enter` hoặc bấm **Điền**. Ô soạn tin sẽ hiện `HẸN GẶP LẠI`. Bạn có thể sửa, xóa hoặc nhấn gửi lần nữa. Nếu đang dùng chế độ gửi bằng `Ctrl+Enter`, hãy dùng tổ hợp đó thay cho `Enter`.
 
-## Năm plugin tích hợp
+## Mười plugin tích hợp
+
+Chọn **Mới** để xem 5 plugin của v0.3.1. Bấm công tắc để dùng ngay, hoặc chọn **Tùy chỉnh → Lưu và bật**. Quay lại danh sách khi chưa lưu sẽ bỏ các chỉnh sửa.
 
 | Plugin | Cách dùng |
 | --- | --- |
+| **ThemeEngine** | Chọn một trong 6 bảng màu hoặc phối màu riêng. Xem trước **Tối** và **Sáng**, chỉnh độ đậm nền và chọn có tô nền tin của bạn hay không. Có thể [nhập và xuất giao diện](#chia-sẻ-giao-diện). |
+| **BetterTimestamps** | Hiện giờ gửi đến từng giây theo múi giờ trên máy. Có thể thêm ngày tháng cạnh tên người gửi và luôn hiện giờ ở các tin liên tiếp. Ô hẹp chỉ hiện giờ để dành chỗ cho tên. |
+| **CharacterCounter** | Chọn đếm ký tự, từ hoặc byte UTF-8 ở ô soạn tin. Rê chuột lên con số để xem cả ba. Emoji ghép và chữ có dấu kết hợp được tính theo ký tự hiển thị. Đặt ngưỡng đổi màu để nhắc khi soạn dài; 0 là tắt cảnh báo. Bạn vẫn có thể gửi khi vượt ngưỡng. |
+| **CleanLinks** | Khi bản nháp có liên kết kèm tham số theo dõi, bấm biểu tượng chổi hoặc nhấp phải vào ô soạn → **Làm sạch liên kết**. Xem lại trước khi gửi. Nhấp phải vào tin chứa liên kết → **Sao chép liên kết sạch** để lấy bản đã lọc. |
+| **CopyQuote** | Nhấp phải vào tin văn bản → **Sao chép trích dẫn** để lấy tên hiển thị, thời gian và nội dung. Tùy chọn Markdown thêm `> ` vào đầu từng dòng. |
 | **CustomColors** | Nhấp phải vào ảnh đại diện → **Màu hội thoại**. Chọn một màu hoặc tự pha, rồi bấm **Lưu**. Màu áp dụng cho viền ảnh, tên trong tìm kiếm và tiêu đề; Rusla điều chỉnh độ tương phản theo giao diện sáng/tối. |
 | **KeywordAlert** | Trong **Tùy chỉnh**, nhập tối đa 32 từ khóa, cách nhau bằng dấu phẩy hoặc xuống dòng. Ví dụ: `deadline, khẩn`. Tin đến khớp từ khóa được đánh dấu trong chat. Tin mới còn có thông báo trong Rusla nếu hội thoại được phép báo tin. |
 | **QuickCommands** | Mỗi dòng một mẫu, ví dụ `/hen = Mình hẹn bạn lúc 9 giờ nhé!`. Gõ `/` để xem gợi ý. Gõ đúng tên lệnh, ví dụ `/hen`, để chuyển thành bản nháp. Lệnh mẫu không nhận tham số. |
@@ -19,6 +26,16 @@ Sau khi đăng nhập, mở **Cài đặt → Rusla Mods**. Tất cả plugin đ
 | **StreamerMode** | Khi cửa sổ Rusla đang hoạt động, nhấn `Ctrl+Shift+S` để che trò chuyện, tên tài khoản và nội dung thông báo. Nhấn lại hoặc bấm **Hiện lại trò chuyện**. Trong lúc che, plugin tự tạo tạm dừng, tin đến vẫn được tính là chưa đọc. Nếu cần yêu cầu PIN khi mở lại, dùng tính năng khóa ứng dụng. |
 
 Tắt plugin vẫn giữ cấu hình. **Theo hội thoại** cũng cho phép mở ghi chú hoặc chọn màu cho cuộc trò chuyện đang xem.
+
+**Ví dụ CleanLinks:** `https://example.org/?id=42&utm_source=chat#lich` trở thành `https://example.org/?id=42#lich`. Plugin bỏ `utm_*`; bạn có thể tắt việc lọc thêm mã lượt nhấp như `fbclid`, `gclid` và mã chia sẻ `si` trên YouTube, Spotify. Những URL chứa tham số như `sig`, `X-Amz-Signature` hoặc `token` được giữ nguyên. Rusla tạm dừng xem trước liên kết khi có thể làm sạch bản nháp. Nếu bạn bấm gửi trực tiếp, nội dung vẫn như bạn đã gõ.
+
+### Chia sẻ giao diện
+
+1. Vào **ThemeEngine → Tùy chỉnh**. **Tối** và **Sáng** chỉ thay đổi khung xem trước; ứng dụng dùng chế độ đã chọn trong **Cài đặt → Giao diện**.
+2. Chọn **Xuất giao diện** và một thư mục trống để nhận tệp `.ruslatheme`. Tệp chỉ chứa hai bộ màu RGB `accent`, `surface`, độ đậm `strength` (0–100) và lựa chọn tô nền `bubbles`. Tệp có sẵn sẽ không bị ghi đè.
+3. Trên tài khoản khác, chọn **Nhập .ruslatheme**, xem trước rồi lưu. Tệp phải là JSON UTF-8, tối đa 4 KiB. Để thử, dùng [mẫu Biển đêm](../examples/themes/bien-dem.ruslatheme).
+
+ThemeEngine tự điều chỉnh độ tương phản. Khi tắt, Rusla dùng lại bảng màu trong **Giao diện** và `theme.json`.
 
 ## Cài và chia sẻ
 

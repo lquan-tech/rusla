@@ -3248,13 +3248,7 @@ pub(super) fn render_message_body(
     if dom_resp.clicked() {
         let _ = open_external_url(&url);
     }
-    dom_resp.context_menu(|ui| {
-        style_context_menu(ui, pal, 164.0);
-        if context_menu_item(ui, Some(lucide::COPY), "Sao chép liên kết", pal, false).clicked() {
-            ui.ctx().copy_text(url.clone());
-            ui.close_menu();
-        }
-    });
+    // The bubble menu owns both link actions, including clicks on the domain itself.
 
     body_action
 }
@@ -6172,6 +6166,7 @@ pub(super) fn render_chat_bubble(
     thread_name: &str,
     sender_avatar: Option<&str>,
     pal: &ThemePalette,
+    mods: &crate::mods::Profile,
     sticker_textures: &HashMap<String, TextureHandle>,
     loading_stickers: &mut HashSet<String>,
     failed_stickers: &HashMap<String, (u8, std::time::Instant)>,
@@ -6585,7 +6580,8 @@ pub(super) fn render_chat_bubble(
             let sender_action = if prev_same_sender {
                 None
             } else {
-                render_sender_line(ui, display_sender, &msg.time, msg.is_outgoing, group_member, pal)
+                let time = mods.message_time(msg.ts, &msg.time, column_width < 240.0);
+                render_sender_line(ui, display_sender, &time, msg.is_outgoing, group_member, pal)
             };
             let body = egui::Frame::none()
                 .fill(fill)
@@ -6672,8 +6668,9 @@ pub(super) fn render_chat_bubble(
                     idx,
                     pal,
                     emoji_textures,
-                    has_interactive_card,
-                    if msg.is_outgoing { "Bạn" } else { display_sender },
+                    (!suppress_cards && !has_sticker && (!has_interactive_card || has_link_card))
+                        .then_some(mods),
+                    display_sender,
                     pending_translate,
                 )
             })
@@ -6682,7 +6679,8 @@ pub(super) fn render_chat_bubble(
     });
     let mut bounds = row.response.rect;
     bounds.set_right(bounds.left() + avatar_size + avatar_gap + column_width);
-    if ui.rect_contains_pointer(bounds) {
+    let hovered = ui.rect_contains_pointer(bounds);
+    if hovered {
         ui.painter().set(
             highlight,
             egui::Shape::rect_filled(
@@ -6691,15 +6689,19 @@ pub(super) fn render_chat_bubble(
                 pal.bg_chat_canvas.lerp_to_gamma(pal.bg_app, 0.38),
             ),
         );
-        if prev_same_sender {
-            ui.painter().text(
-                bounds.left_top() + Vec2::new(avatar_size * 0.5, 9.0),
-                egui::Align2::CENTER_CENTER,
-                &msg.time,
-                FontId::proportional(10.0),
-                pal.text_muted,
-            );
-        }
+    }
+    if prev_same_sender
+        && (hovered
+            || (mods.on(crate::mods::Builtin::BetterTimestamps) && mods.tools.show_grouped_time))
+    {
+        let time = mods.message_time(msg.ts, &msg.time, true);
+        ui.painter().text(
+            bounds.left_top() + Vec2::new(avatar_size * 0.5, 9.0),
+            egui::Align2::CENTER_CENTER,
+            time.as_ref(),
+            FontId::proportional(if time.len() > 5 { 8.5 } else { 10.0 }),
+            pal.text_muted,
+        );
     }
     row.inner
 }
@@ -6902,13 +6904,19 @@ fn compute_context_menu_metrics(msg: &ChatMessage, now_ms: i64) -> ContextMenuMe
     if !vanished {
         rows += 2;
     }
+    if !vanished && msg.resolved_location().is_some() {
+        rows += 3;
+    }
     if !vanished && is_zalo_photo_message(msg) && photo_primary_url(msg).is_some() {
-        rows += 2;
+        rows += 3;
     }
     if !vanished && copyable_image_url(msg).is_some() {
         rows += 1;
     }
     if !vanished && is_zalo_file_or_video_message(msg) && attachment_download_target(msg).is_some() {
+        if matches!(classify_attachment(msg), Some(AttachmentKind::Image)) {
+            rows += 1;
+        }
         if msg.link_url.as_deref().is_some_and(|url| !url.is_empty()) && matches!(
             classify_attachment(msg),
             Some(AttachmentKind::Voice | AttachmentKind::Audio)
@@ -6932,7 +6940,7 @@ fn compute_context_menu_metrics(msg: &ChatMessage, now_ms: i64) -> ContextMenuMe
     }
     rows += 1;
     let outer_w = inner_w + 22.0;
-    let outer_h = 76.0 + rows as f32 * 31.0;
+    let outer_h = 82.0 + rows as f32 * 31.0;
     ContextMenuMetrics {
         inner_w,
         outer_w,
@@ -7088,8 +7096,8 @@ pub(super) fn bubble_context_menu(
     idx: usize,
     pal: &ThemePalette,
     emoji_textures: &HashMap<String, TextureHandle>,
-    _has_interactive_card: bool,
-    _display_sender: &str,
+    mods: Option<&crate::mods::Profile>,
+    display_sender: &str,
     pending_translate: bool,
 ) -> Option<BubbleAction> {
     let ctx_menu_key = Id::new(BUBBLE_CTX_MENU_KEY);
@@ -7123,7 +7131,16 @@ pub(super) fn bubble_context_menu(
 
     let has_reactions = !msg.reaction_summaries.is_empty() || !msg.reactions.is_empty();
     let now_ms = crate::login::unix_now() * 1000;
-    let metrics = compute_context_menu_metrics(msg, now_ms);
+    let quote = mods.and_then(|p| p.copy_quote(display_sender, msg));
+    let link = mods.and_then(|_| extract_message_link_view(msg).map(|(_, url, _)| url));
+    let clean_link = mods.and_then(|profile| profile.clean_links(link.as_deref()?));
+    let copy_actions = [
+        (quote, lucide::QUOTE, "Sao chép trích dẫn"),
+        (link, lucide::LINK, "Sao chép liên kết"),
+        (clean_link, lucide::PAINTBRUSH, "Sao chép liên kết sạch"),
+    ];
+    let mut metrics = compute_context_menu_metrics(msg, now_ms);
+    metrics.outer_h += 31.0 * copy_actions.iter().filter(|(s, _, _)| s.is_some()).count() as f32;
     let screen = ui.ctx().screen_rect();
     let menu_w = metrics.inner_w;
     let pos = clamp_context_menu_pos(menu_pos, screen, metrics.outer_w, metrics.outer_h);
@@ -7134,7 +7151,7 @@ pub(super) fn bubble_context_menu(
         .order(egui::Order::Foreground)
         .fixed_pos(pos)
         .show(ui.ctx(), |ui| {
-            let frame_resp = egui::Frame::none()
+            let frame = egui::Frame::none()
                 .fill(if pal.is_dark {
                     Color32::from_rgb(33, 37, 43)
                 } else {
@@ -7148,9 +7165,10 @@ pub(super) fn bubble_context_menu(
                     spread: 0.0,
                     color: Color32::from_black_alpha(if pal.is_dark { 130 } else { 45 }),
                 })
-                .inner_margin(Margin::symmetric(10.0, 10.0))
-                .show(ui, |ui| {
-                    ui.set_width(menu_w);
+                .inner_margin(Margin::symmetric(10.0, 10.0));
+            let frame_resp = frame.show(ui, |ui| {
+                ui.set_width(menu_w);
+                let mut content = |ui: &mut egui::Ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(0.0, 1.0);
                     // No outlines on anything inside the menu; hover shows a soft fill.
                     {
@@ -7166,6 +7184,7 @@ pub(super) fn bubble_context_menu(
                         msg.text.trim() == crate::chat::VANISH_EXPIRED_TEXT;
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing = Vec2::new(4.0, 0.0);
+                        ui.spacing_mut().button_padding.x = 5.0;
                         for &(code, key, tooltip) in &REACTION_LIST {
                             let btn_resp = if let Some(tex) = emoji_textures.get(key) {
                                 let img =
@@ -7233,6 +7252,18 @@ pub(super) fn bubble_context_menu(
                         ui.ctx().copy_text(msg.text.clone());
                         close_menu = true;
                     }
+                    for (text, icon, label) in &copy_actions {
+                        let Some(text) = text else { continue };
+                        if menu_item(ui, icon, label, pal.text_primary)
+                            .on_hover_ui(|ui| {
+                                ui.label(truncate_chars(text, 256).as_ref());
+                            })
+                            .clicked()
+                        {
+                            ui.ctx().copy_text(text.clone());
+                            close_menu = true;
+                        }
+                    }
                     if !vanished {
                         if let Some(copy_url) = copyable_image_url(msg) {
                             if menu_item(ui, lucide::COPY, "Sao chép hình ảnh", pal.text_primary)
@@ -7256,7 +7287,7 @@ pub(super) fn bubble_context_menu(
                                     sender: if msg.is_outgoing {
                                         "Tôi".to_string()
                                     } else {
-                                        _display_sender.to_string()
+                                        display_sender.to_string()
                                     },
                                     time: msg.time.clone(),
                                 });
@@ -7538,7 +7569,16 @@ pub(super) fn bubble_context_menu(
                         action = Some(BubbleAction::DeleteForMe);
                         close_menu = true;
                     }
-                });
+                };
+                if metrics.outer_h + 16.0 > screen.height() {
+                    egui::ScrollArea::vertical()
+                        .id_salt(("bubble_actions", idx, &msg.id))
+                        .max_height((screen.height() - 40.0).max(1.0))
+                        .show(ui, content);
+                } else {
+                    content(ui);
+                }
+            });
             frame_resp.response.rect
         });
     let outer_menu_rect = area_resp.inner;

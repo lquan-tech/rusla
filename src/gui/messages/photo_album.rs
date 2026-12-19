@@ -531,7 +531,7 @@ fn render_album_tile(
         tile.member_idx,
         pal,
         emoji_textures,
-        true,
+        None,
         sender_label,
         false,
     )
