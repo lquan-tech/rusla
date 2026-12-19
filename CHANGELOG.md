@@ -5,6 +5,15 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
+### Rusla Mods
+
+- Thêm **Cài đặt → Rusla Mods** để tìm, bật, cấu hình và gỡ plugin theo từng tài khoản. Tất cả plugin đều tắt mặc định.
+- Đổi màu hội thoại với **CustomColors**, lưu **PersonalNotes**, đánh dấu tin theo từ khóa với **KeywordAlert**, tạo bản nháp bằng **QuickCommands** và che trò chuyện bằng **StreamerMode** (`Ctrl+Shift+S`).
+- Tạo, chạy thử, cài và xuất plugin Rhai dạng `.ruslaplugin` ngay trong ứng dụng. Có sẵn hai mẫu [Viết hoa](examples/plugins/viet-hoa.ruslaplugin) và [Nhắc họp](examples/plugins/nhac-hop.ruslaplugin).
+- Plugin tự tạo chạy trên luồng riêng, tự tắt sau ba lần lỗi liên tiếp. Dùng `Rusla.exe --safe-mode` để tạm dừng toàn bộ plugin tự tạo khi khởi động. Xem [hướng dẫn API](docs/RUSLA_MODS.md).
+
 ## [0.2.1] - 2026-12-19
 
 ### Giao diện trò chuyện

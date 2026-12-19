@@ -302,11 +302,12 @@ impl ZaloGuiApp {
                             &self.sticker_textures,
                             &mut self.loading_stickers,
                         );
-                        if selected || resp.hovered() {
+                        let custom_color = self.mods.chat_color(&t.id, t.is_group, pal);
+                        if selected || resp.hovered() || custom_color.is_some() {
                             ui.painter().circle_stroke(
                                 rect.center(),
                                 radius + 1.5,
-                                Stroke::new(2.0_f32, pal.primary_hover),
+                                Stroke::new(2.0_f32, custom_color.unwrap_or(pal.primary_hover)),
                             );
                         }
                         let dot = rect.center() + Vec2::splat(radius * 0.72);

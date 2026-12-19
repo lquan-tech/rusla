@@ -1,0 +1,10 @@
+{
+  "id": "viet-hoa",
+  "name": "Viết hoa",
+  "author": "Rusla",
+  "version": "1.0.0",
+  "description": "Gõ /hoa kèm văn bản để đổi thành chữ in hoa.",
+  "permissions": ["composer.write"],
+  "command": "hoa",
+  "code": "fn on_command(args) {\n    if args == \"\" { return \"XIN CHÀO!\"; }\n    args.to_upper()\n}"
+}

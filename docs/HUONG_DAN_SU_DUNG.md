@@ -79,6 +79,12 @@ Trên macOS và Linux, mở app từ menu ứng dụng hay từ terminal ở b�
 - Trong cuộc trò chuyện cá nhân, bấm biểu tượng điện thoại hoặc máy quay ở góc phải thanh tiêu đề hội thoại để bắt đầu cuộc gọi.
 - Thiết bị thu âm (Mic) và máy ảnh (Camera) có thể chọn trực tiếp trong cửa sổ cuộc gọi hoặc tại mục **Cài đặt -> Cài đặt chung**.
 
+### 2.5. Rusla Mods (từ v0.3.0)
+
+Mở **Cài đặt → Rusla Mods** sau khi đăng nhập. Bật **QuickCommands**, gõ `/chao` và nhấn phím gửi một lần để điền bản nháp. Bạn có thể sửa nội dung trước khi gửi. Bật **PersonalNotes** hoặc **CustomColors** rồi nhấp phải vào ảnh đại diện để ghi chú hoặc đổi màu. Nhấn `Ctrl+Shift+S` để che hoặc hiện lại trò chuyện.
+
+Chọn **+ Tạo plugin** để thử mẫu, hoặc **Cài từ tệp** để mở gói `.ruslaplugin`. Xem [cách cấu hình, viết plugin và khởi động ở chế độ an toàn](RUSLA_MODS.md).
+
 ---
 
 ## 3. Giao diện dòng lệnh (TUI)

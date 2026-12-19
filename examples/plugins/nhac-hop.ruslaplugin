@@ -1,0 +1,9 @@
+{
+  "id": "nhac-hop",
+  "name": "Nhắc họp",
+  "author": "Rusla",
+  "version": "1.0.0",
+  "description": "Báo trong Rusla khi tin nhắn mới nhắc đến lịch họp.",
+  "permissions": ["messages.read", "notifications.show"],
+  "code": "fn on_message(message) {\n    if message.text.to_lower().contains(\"lịch họp\") {\n        notify(\"Lịch họp\", message.text);\n    }\n}"
+}

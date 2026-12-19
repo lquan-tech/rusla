@@ -35,6 +35,7 @@ pub mod folders;
 pub mod i18n;
 pub(crate) mod messages;
 mod modals;
+mod mods_ui;
 mod picker;
 mod poll_card;
 mod rail;
@@ -1824,6 +1825,7 @@ enum SettingsTab {
     Notifications,
     Messages,
     Utilities,
+    Mods,
     Update,
 }
 fn settings_default_true() -> bool {
@@ -2020,6 +2022,8 @@ pub(crate) struct AppSettings {
     chat_folders_by_uin: HashMap<String, Vec<ChatFolder>>,
     #[serde(default)]
     active_chat_folder_by_uin: HashMap<String, String>,
+    #[serde(default)]
+    mods_by_uin: HashMap<String, serde_json::Value>,
     auto_check_updates: bool,
     #[serde(default)]
     receive_beta_updates: bool,
@@ -2118,6 +2122,7 @@ impl Default for AppSettings {
             thread_labels_by_uin: HashMap::new(),
             chat_folders_by_uin: HashMap::new(),
             active_chat_folder_by_uin: HashMap::new(),
+            mods_by_uin: HashMap::new(),
             auto_check_updates: true,
             receive_beta_updates: false,
             skipped_update_version: String::new(),
@@ -2743,6 +2748,7 @@ pub struct ZaloGuiApp {
 
     info_drawer_open: bool,
     chat_picker: Option<ChatPicker>,
+    mods: mods_ui::ModsUi,
     thread_list_cache: Option<ThreadListCache>,
     /// LLM connection test result (transient, not persisted).
     llm_test_result: Option<String>,
@@ -3270,6 +3276,7 @@ impl ZaloGuiApp {
             status_msg: "Trực tuyến · Sẵn sàng".into(),
             info_drawer_open: loaded_settings.info_drawer_open,
             chat_picker: None,
+            mods: mods_ui::ModsUi::default(),
             thread_list_cache: None,
             llm_test_result: None,
             llm_test_pending: false,
@@ -4920,6 +4927,7 @@ impl ZaloGuiApp {
     /// Activate the application lock screen and close transient modals, popovers, and viewers.
     pub(super) fn lock_now(&mut self, ctx: &egui::Context) {
         self.app_locked = true;
+        self.mods.suspend();
         self.incoming_popup = None;
         self.toast_notice = None;
         self.toast_reveal_path = None;
@@ -5009,6 +5017,9 @@ impl ZaloGuiApp {
     }
 
     pub(super) fn reset_archived_chat_state(&mut self, next_uin: Option<&str>) {
+        self.unlocked_hidden_threads.clear();
+        self.hidden_pin_modal = None;
+        self.hidden_pin_search_cache = (String::new(), false);
         self.archived_state.reset();
         self.split_priority_state.reset();
         self.settings.split_priority_inbox = crate::chat::resolve_split_priority_inbox_for_uin(
@@ -5141,14 +5152,15 @@ impl ZaloGuiApp {
         }
     }
 
-    /// Return whether the window is effectively focused (always false while locked).
+    /// Covered conversations must not be marked read.
     pub(super) fn effective_window_focused(&self, ctx: &egui::Context) -> bool {
-        combine_effective_focus(ctx.input(|i| i.focused), self.app_locked)
+        combine_effective_focus(ctx.input(|i| i.focused), self.app_locked || self.mods.streaming())
     }
 
-    /// Return whether notification previews and toast text must be masked while locked.
+    /// Return whether notification previews and toast text must be masked.
     pub(super) fn should_mask_notifications(&self) -> bool {
-        self.app_locked && self.app_lock_config.hide_notifications_when_locked
+        self.mods.streaming()
+            || (self.app_locked && self.app_lock_config.hide_notifications_when_locked)
     }
 
     /// Return `(title, body, avatar_url)` masked according to `self.should_mask_notifications()`.
@@ -5266,9 +5278,6 @@ impl ZaloGuiApp {
         self.selected_thread_index = 0;
         self.local_history_request = None;
         self.local_history_failed = false;
-        self.unlocked_hidden_threads.clear();
-        self.hidden_pin_modal = None;
-        self.hidden_pin_search_cache = (String::new(), false);
         self.reset_archived_chat_state(None);
         self.reset_qr_loading("Đang xin mã QR mới…");
         self.status_msg = "Đã đăng xuất".into();
@@ -5818,6 +5827,10 @@ impl ZaloGuiApp {
                         self.draft_map.clear();
                         self.draft_reply_map.clear();
                         self.draft_threads.clear();
+                        self.input_message.clear();
+                        self.replying_to = None;
+                        self.editing_message = None;
+                        self.pending_attachments.clear();
                         self.reminder_items.clear();
                         self.reminder_due_pending.clear();
                         self.incoming_popup = None;
@@ -5891,6 +5904,9 @@ impl ZaloGuiApp {
                 | GuiEvent::HistoryThreadsLoaded {
                     threads: updates, ..
                 } => {
+                    if live_delivery {
+                        self.sync_mod_account(ctx);
+                    }
                     let parked = self.is_parked_in_windows_tray();
                     let parked_live = parked && live_delivery;
                     if !parked {
@@ -5965,6 +5981,14 @@ impl ZaloGuiApp {
                                     .map(|m| m.id.clone())
                                     .collect();
                                 let seen = existing.unread.last_seen_id.as_deref().unwrap_or("");
+                                if live_delivery && !self.app_locked && !is_thread_muted {
+                                    self.mods.on_live(
+                                        &nt,
+                                        Some((existing, &old_ids)),
+                                        &self.settings,
+                                        &mut watch_toasts,
+                                    );
+                                }
                                 #[cfg(windows)]
                                 if parked_live
                                     && !is_thread_muted
@@ -6256,6 +6280,9 @@ impl ZaloGuiApp {
                                     now_ts,
                                 );
                                 let seen = nt.unread.last_seen_id.as_deref().unwrap_or("");
+                                if live_delivery && !self.app_locked && !is_thread_muted {
+                                    self.mods.on_live(&nt, None, &self.settings, &mut watch_toasts);
+                                }
                                 #[cfg(windows)]
                                 if parked_live
                                     && !is_thread_muted
@@ -6647,6 +6674,8 @@ impl ZaloGuiApp {
                     self.remind_custom_input.clear();
                     self.input_message.clear();
                     self.replying_to = None;
+                    self.editing_message = None;
+                    self.pending_attachments.clear();
                     self.incoming_popup = None;
                     self.reaction_inbox = crate::reactions::ReactionInbox::default();
                     let switched_uin = self.user_uin.clone();
@@ -7885,8 +7914,11 @@ impl ZaloGuiApp {
                         .find(|t| t.id == caller_id)
                         .map(|t| t.name.clone())
                         .unwrap_or(caller_name);
-                    self.status_msg =
-                        incoming_call_status_text(self.app_locked, &resolved_name, is_video);
+                    self.status_msg = incoming_call_status_text(
+                        self.app_locked || self.mods.streaming(),
+                        &resolved_name,
+                        is_video,
+                    );
                     let cam_enabled = if is_video && crate::media::is_ffmpeg_available() {
                         let (_, cams, scanning) =
                             crate::media::list_media_devices_nonblocking(false);
@@ -9328,7 +9360,11 @@ impl ZaloGuiApp {
             has_user_input,
         );
 
+        self.sync_mod_account(ctx);
+        self.handle_streamer_shortcut(ctx);
         self.check_events(ctx);
+        self.sync_mod_account(ctx);
+        self.receive_mod_outputs(ctx);
         if self
             .voice_player
             .as_ref()
@@ -9514,7 +9550,7 @@ impl ZaloGuiApp {
 
         self.handle_frameless_resize(ctx);
         self.render_custom_title_bar(ctx, &pal);
-        if !self.app_locked && self.dev_mode && self.dev_panel_open {
+        if !self.app_locked && !self.mods.streaming() && self.dev_mode && self.dev_panel_open {
             egui::TopBottomPanel::bottom("dev_inspector")
                 .resizable(true)
                 .default_height(250.0)
@@ -9570,6 +9606,8 @@ impl ZaloGuiApp {
                 });
             #[cfg(windows)]
             self.render_toast_overlay(ctx, &pal);
+        } else if self.mods.streaming() {
+            self.render_streamer_screen(ctx, &pal);
         } else {
             self.login_art = None;
             self.mark_active_thread_read_if_focused(ctx);
@@ -9578,7 +9616,7 @@ impl ZaloGuiApp {
         }
 
         // Auto-notification modal for new GitHub Releases (works on both Login & Chat screens)
-        if !self.app_locked {
+        if !self.app_locked && !self.mods.streaming() {
             self.render_update_notification_modal(ctx, &pal);
         }
 
@@ -9903,7 +9941,7 @@ impl ZaloGuiApp {
                     if title_bar_shows_user_name(
                         compact_title_bar,
                         self.is_logged_in,
-                        self.app_locked,
+                        self.app_locked || self.mods.streaming(),
                         &self.user_name,
                     ) {
                         ui.add_space(6.0);
@@ -10214,7 +10252,7 @@ impl ZaloGuiApp {
                                 self.is_logged_in = true;
                             }
                         }
-                        if self.is_logged_in && !self.app_locked {
+                        if self.is_logged_in && !self.app_locked && !self.mods.streaming() {
                             if let Some(left) = self.render_chat_search_button(ui, pal) {
                                 buttons_left_x = left;
                             }
@@ -11631,6 +11669,9 @@ impl ZaloGuiApp {
     }
 
     fn show_toast(&mut self, msg: impl Into<String>) {
+        if self.mods.streaming() {
+            return;
+        }
         let raw = msg.into();
         let mask = self.should_mask_notifications();
         let (text, _) = prepare_toast_payload(

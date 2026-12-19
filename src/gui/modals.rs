@@ -2894,6 +2894,12 @@ impl ZaloGuiApp {
             self.app_lock_ui.reset_settings_drafts();
             return;
         }
+        if self.settings_tab == SettingsTab::Mods && self.mods_editing()
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
+        {
+            self.back_from_mod_editor();
+            return;
+        }
         if ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.settings_modal_open = false;
             self.app_lock_ui.reset_settings_drafts();
@@ -3059,6 +3065,7 @@ impl ZaloGuiApp {
                                                         (SettingsTab::Notifications, lucide::BELL, lang.settings_tab_notifications()),
                                                         (SettingsTab::Messages, lucide::MESSAGE_SQUARE, lang.settings_tab_messages()),
                                                         (SettingsTab::Utilities, lucide::SLIDERS, lang.settings_tab_utilities()),
+                                                        (SettingsTab::Mods, lucide::STORE, "Rusla Mods"),
                                                     ],
                                                     &[
                                                         (SettingsTab::Sync, lucide::REFRESH, lang.settings_tab_sync()),
@@ -3239,6 +3246,7 @@ impl ZaloGuiApp {
                                     SettingsTab::Notifications => lang.settings_tab_notifications(),
                                     SettingsTab::Messages => lang.settings_tab_messages(),
                                     SettingsTab::Utilities => lang.settings_tab_utilities(),
+                                    SettingsTab::Mods => "Rusla Mods",
                                     SettingsTab::Update => lang.settings_tab_update(),
                                 };
                                 ui.painter().text(
@@ -3294,7 +3302,7 @@ impl ZaloGuiApp {
                                     (content_w - content_pad_x * 2.0 - 12.0).max(220.0);
                                 let card_w = (inner_w - 32.0).max(180.0);
                                 egui::ScrollArea::vertical()
-                                    .id_salt(("settings_tab_scroll", self.settings_tab as u8))
+                                    .id_salt(("settings_tab_scroll", self.settings_tab as u8, self.settings_tab == SettingsTab::Mods && self.mods_editing()))
                                     .max_width(content_w)
                                     .max_height(body_h)
                                     .auto_shrink([false, false])
@@ -6234,6 +6242,7 @@ impl ZaloGuiApp {
                                                 }
                                             });
                                         }
+                                        SettingsTab::Mods => self.render_mods_settings(ui, pal),
                                         SettingsTab::Utilities => {
                                             settings_section_header(
                                                 ui,
@@ -6888,11 +6897,7 @@ impl ZaloGuiApp {
         }
         if let Some(target) = switch_to_uin {
             self.settings_modal_open = false;
-            // Lưu note pending của acc A vào đúng DB A trước khi worker snapshot/switch.
-            self.flush_group_note_pending();
-            if let Some(tx) = WORKER_TX.get() {
-                let _ = tx.send(WorkerCmd::SwitchAccount { target_uin: target });
-            }
+            self.switch_to_saved_account(target);
         }
         if add_new_account {
             self.settings_modal_open = false;

@@ -529,7 +529,11 @@ impl ZaloGuiApp {
         }
     }
 
-    fn chat_dialog_open(&self) -> bool {
+    pub(super) fn composer_input_id(&self, thread_id: &str, is_group: bool) -> Id {
+        Id::new(("chat_composer_input", &self.user_uin, is_group, thread_id))
+    }
+
+    pub(super) fn chat_dialog_open(&self) -> bool {
         self.settings_modal_open
             || self.phone_modal_open
             || self.update_modal_open
@@ -1766,7 +1770,11 @@ impl ZaloGuiApp {
                                     egui::Align2::LEFT_TOP,
                                     display_name,
                                     name_font,
-                                    name_color,
+                                    if is_hidden_locked {
+                                        name_color
+                                    } else {
+                                        self.mods.chat_color(&t.id, t.is_group, pal).unwrap_or(name_color)
+                                    },
                                 );
 
                                 let time_right = row_rect.right() - 9.0;
@@ -2198,7 +2206,7 @@ impl ZaloGuiApp {
         // 3. COLLAPSIBLE RIGHT CONVERSATION INFO DRAWER (Panel >= 880px, Animated Overlay < 880px)
         let mut open_chat_member: Option<crate::chat::SidebarMember> = None;
         let mut view_profile_member: Option<String> = None;
-        if is_compact_w && self.info_drawer_open && ctx.input(|i| i.key_pressed(Key::Escape)) {
+        if is_compact_w && self.info_drawer_open && !self.settings_modal_open && ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.info_drawer_open = false;
         }
         let drawer_slide_t = self.anim_bool(
@@ -5258,6 +5266,7 @@ impl ZaloGuiApp {
                                 let actions_w = compute_chat_header_actions_width_exact(is_group, header_narrow, show_calls);
                                 let left_info_w =
                                     (ui.available_width() - actions_w).max(24.0);
+                                let mut open_note = false;
                                 ui.allocate_ui_with_layout(
                                     Vec2::new(left_info_w, 44.0),
                                     Layout::top_down(Align::Min),
@@ -5271,17 +5280,28 @@ impl ZaloGuiApp {
                                         ui.spacing_mut().item_spacing.y = 2.0;
                                         ui.add_space(1.5);
                                         let show_tag = !is_group && !header_compact && left_info_w > 170.0;
+                                        let show_note = left_info_w > 96.0 && self.mods.has_note(&thread_id, is_group);
+                                        let name_width = left_info_w - if show_tag { 88.0 } else { 2.0 }
+                                            - if show_note { 28.0 } else { 0.0 };
                                         let font = FontId::new(15.5, font_family_semibold());
                                         let name = fit_text_to_width(
-                                            ui, &thread_name, &font, left_info_w - if show_tag { 88.0 } else { 2.0 },
+                                            ui, &thread_name, &font, name_width,
                                         );
                                         ui.horizontal(|ui| {
                                             ui.add(
                                                 egui::Label::new(
-                                                    RichText::new(name).font(font).color(pal.text_primary),
+                                                    RichText::new(name).font(font).color(
+                                                        self.mods.chat_color(&thread_id, is_group, pal).unwrap_or(pal.text_primary),
+                                                    ),
                                                 )
                                                 .truncate(),
                                             ).on_hover_text(&thread_name);
+                                            if show_note {
+                                                let (rect, resp) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::click());
+                                                draw_lucide_icon(ui.painter(), rect.center(), lucide::FILE_TEXT, 14.0, pal.accent_online);
+                                                open_note = resp.on_hover_cursor(CursorIcon::PointingHand)
+                                                    .on_hover_text("Mở ghi chú riêng").clicked();
+                                            }
                                             if show_tag {
                                                 let (tag_lbl, tag_fg, tag_bg, tag_stroke) =
                                                     if is_cloud_thread {
@@ -5461,6 +5481,9 @@ impl ZaloGuiApp {
                                         }
                                     },
                                 );
+                                if open_note {
+                                    self.open_chat_mod(self.selected_thread_index, true);
+                                }
 
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     ui.spacing_mut().item_spacing.x = if header_narrow { 2.0 } else { 4.0 };
@@ -6199,7 +6222,7 @@ impl ZaloGuiApp {
                     }
 
                     // 1d. In-Conversation Message Search Bar (`self.in_chat_search_open`)
-                    if self.in_chat_search_open {
+                    if self.in_chat_search_open && !self.settings_modal_open {
                         // Consume Escape so it does not also clear the attachment queue below.
                         if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape)) {
                             self.in_chat_search_open = false;
@@ -6373,7 +6396,18 @@ impl ZaloGuiApp {
                     let posting_restricted = self.threads.get(self.selected_thread_index)
                         .is_some_and(|thread| thread.is_group && thread.presentation.posting_restricted == Some(true));
 
-                    let composer_id = Id::new(("chat_composer_input", &thread_id));
+                    let composer_id = self.composer_input_id(&thread_id, is_group);
+                    if self.settings_modal_open {
+                        ui.memory_mut(|m| m.surrender_focus(composer_id));
+                    }
+                    let composer_active = self.chat_picker.is_none() && !self.chat_dialog_open() && !posting_restricted;
+                    let mod_commands = if composer_active {
+                        self.mods.command_hint(&self.input_message)
+                    } else {
+                        Vec::new()
+                    };
+                    let show_suggestions = composer_active && mod_commands.is_empty()
+                        && !self.mods.is_local_draft(composer_id, &self.input_message);
                     let composer_cursor_char =
                         egui::TextEdit::load_state(ui.ctx(), composer_id)
                             .and_then(|st| st.cursor.char_range())
@@ -6390,7 +6424,7 @@ impl ZaloGuiApp {
                         }
                         None => self.input_message.as_str(),
                     };
-                    let active_mention_info = if self.chat_picker.is_none() && self.settings.suggest_mentions {
+                    let active_mention_info = if show_suggestions && self.settings.suggest_mentions {
                         extract_active_mention_query(mention_head)
                             .map(|(pos, q)| (pos, q.to_string()))
                     } else {
@@ -6469,7 +6503,6 @@ impl ZaloGuiApp {
                         }
                     }
 
-                    let show_suggestions = self.chat_picker.is_none() && !posting_restricted;
                     let contextual_stickers = if show_suggestions { self.resolve_contextual_sticker_suggestions(ctx) } else { Vec::new() };
                     let composer_link_preview = if show_suggestions {
                         self.resolve_composer_link_preview(ctx)
@@ -6502,6 +6535,7 @@ impl ZaloGuiApp {
                                 92.0
                             })
                             + (if has_sched_banner { 36.0 } else { 0.0 })
+                            + (if mod_commands.is_empty() { 0.0 } else { 36.0 })
                     };
                     let mut pending_action: Option<(usize, BubbleAction)> = None;
                     let mut poll_actions: Vec<(String, PollCardAction)> = Vec::new();
@@ -6989,7 +7023,7 @@ impl ZaloGuiApp {
                                                         is_group,
                                                         display_sender_fallback,
                                                         sender_ava_opt,
-                                                        pal,
+                                                        &self.mods.bubble_palette(msg, *pal),
                                                         &self.sticker_textures,
                                                         &mut self.loading_stickers,
                                                         &self.failed_stickers,
@@ -7867,7 +7901,7 @@ impl ZaloGuiApp {
                                     });
                                 });
                         }
-                        if cancel_edit || (mention_candidates.is_empty() && ui.input(|i| i.key_pressed(Key::Escape))) {
+                        if cancel_edit || (!self.settings_modal_open && mention_candidates.is_empty() && ui.input(|i| i.key_pressed(Key::Escape))) {
                             if let Some(em) = self.editing_message.take() {
                                 self.input_message = em.draft;
                                 self.composer_focus_pending = true;
@@ -7888,7 +7922,7 @@ impl ZaloGuiApp {
                             }
                             self.show_toast(err);
                         } else {
-                            if ui.input(|i| i.key_pressed(Key::Escape)) {
+                            if !self.settings_modal_open && ui.input(|i| i.key_pressed(Key::Escape)) {
                                 voice_cancel = true;
                             }
                             let level = crate::media::mic_level_permille();
@@ -8052,13 +8086,13 @@ impl ZaloGuiApp {
                         }
                     }
                     // 3c. Pending attachment strip (`Ctrl+V` / `Shift+Insert`, drag-and-drop, pickers)
-                    if self.chat_picker.is_none() && is_clipboard_paste_triggered(ctx) && self.paste_clipboard_attachments(ctx) {
+                    if !self.settings_modal_open && self.chat_picker.is_none() && is_clipboard_paste_triggered(ctx) && self.paste_clipboard_attachments(ctx) {
                         // Swallow the text Paste event so the composer does not also receive a file path.
                         ctx.input_mut(|i| {
                             i.events.retain(|e| !matches!(e, egui::Event::Paste(_)));
                         });
                     }
-                    if !self.pending_attachments.is_empty() && ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if !self.settings_modal_open && !self.pending_attachments.is_empty() && ui.input(|i| i.key_pressed(Key::Escape)) {
                         self.pending_attachments.clear();
                     }
                     if !self.pending_attachments.is_empty() {
@@ -8191,6 +8225,9 @@ impl ZaloGuiApp {
                         }
                     }
 
+                    if !mod_commands.is_empty() {
+                        self.render_mod_commands(ui, &mod_commands, pal);
+                    }
                     let thread_sched: Vec<crate::scheduler::ScheduledMessage> = self
                         .scheduled_items
                         .iter()
@@ -8254,6 +8291,9 @@ impl ZaloGuiApp {
                             let drop_split_y = (screen.bottom() - 135.0).max(screen.top() + 120.0);
                             let (has_hovered_files, hovered_has_video, drag_ptr, dropped) =
                                 ui.ctx().input(|i| {
+                                    if self.settings_modal_open {
+                                        return (false, false, None, Vec::new());
+                                    }
                                     let hov = !i.raw.hovered_files.is_empty();
                                     let has_vid = i.raw.hovered_files.iter().any(|hf| {
                                         hf.path
@@ -8414,7 +8454,7 @@ impl ZaloGuiApp {
                             }
 
                             let is_ime_busy = self.ime_is_cjk && (self.ime_active || self.ime_just_committed);
-                            let trigger_screenshot_hotkey = ui.input(|i| {
+                            let trigger_screenshot_hotkey = !self.settings_modal_open && ui.input(|i| {
                                 (i.modifiers.alt && i.key_pressed(Key::A))
                                     || ((i.modifiers.command || i.modifiers.ctrl) && i.modifiers.shift && i.key_pressed(Key::A))
                                     || ((i.modifiers.command || i.modifiers.ctrl) && i.modifiers.shift && i.key_pressed(Key::X))
@@ -8426,17 +8466,20 @@ impl ZaloGuiApp {
                                 }
                             }
                             let is_cmd_enter_mode = self.settings.send_message_key == "cmd_enter";
-                            let composer_has_focus =
-                                ui.memory(|m| m.has_focus(composer_id));
-                            let (send_via_enter, insert_newline_via_enter) = ui.input(|i| {
+                            let composer_has_focus = !self.settings_modal_open
+                                && ui.memory(|m| m.has_focus(composer_id));
+                            let (send_via_enter, insert_newline_via_enter, enter_repeated) = ui.input(|i| {
                                 let ent = composer_has_focus
                                     && i.key_pressed(Key::Enter)
                                     && !is_ime_busy;
+                                let repeated = ent && i.events.iter().any(|e| matches!(e,
+                                    egui::Event::Key { key: Key::Enter, pressed: true, repeat: true, .. }
+                                ));
                                 let cmd_or_ctrl = i.modifiers.command || i.modifiers.ctrl;
                                 if is_cmd_enter_mode {
-                                    (ent && cmd_or_ctrl, ent && !cmd_or_ctrl)
+                                    (ent && cmd_or_ctrl, ent && !cmd_or_ctrl, repeated)
                                 } else {
-                                    (ent && !i.modifiers.shift, ent && i.modifiers.shift)
+                                    (ent && !i.modifiers.shift, ent && i.modifiers.shift, repeated)
                                 }
                             });
                             if send_via_enter || insert_newline_via_enter {
@@ -8933,7 +8976,8 @@ impl ZaloGuiApp {
                                                             Vec2::new(send_btn_w, 32.0),
                                                             Sense::click(),
                                                         );
-                                                    if send_resp.secondary_clicked() {
+                                                    let is_command = self.mods.matches_command(&self.input_message);
+                                                    if !is_command && send_resp.secondary_clicked() {
                                                         self.schedule_modal_open = true;
                                                     }
                                                     let (send_bg, send_fg) = if !can_send {
@@ -8948,34 +8992,31 @@ impl ZaloGuiApp {
                                                         Rounding::same(11.0),
                                                         send_bg,
                                                     );
-                                                    if !compact_send && send_btn_w >= 68.0 {
+                                                    let wide_send = !compact_send && send_btn_w >= 68.0;
+                                                    if wide_send {
                                                         ui.painter().text(
                                                             Pos2::new(
                                                                 send_rect.left() + 14.0,
                                                                 send_rect.center().y,
                                                             ),
                                                             egui::Align2::LEFT_CENTER,
-                                                            lang.composer_send(),
+                                                            if is_command { "Điền" } else { lang.composer_send() },
                                                             FontId::proportional(13.0),
                                                             send_fg,
                                                         );
-                                                        draw_icon_send(
-                                                            ui.painter(),
-                                                            Pos2::new(
-                                                                send_rect.right() - 16.0,
-                                                                send_rect.center().y,
-                                                            ),
-                                                            13.5,
-                                                            send_fg,
-                                                        );
-                                                    } else {
-                                                        draw_icon_send(
-                                                            ui.painter(),
-                                                            send_rect.center(),
-                                                            15.5,
-                                                            send_fg,
-                                                        );
                                                     }
+                                                    let (center, size) = if wide_send {
+                                                        (Pos2::new(send_rect.right() - 16.0, send_rect.center().y), 13.5)
+                                                    } else {
+                                                        (send_rect.center(), 15.5)
+                                                    };
+                                                    let send_resp = if is_command {
+                                                        draw_lucide_icon(ui.painter(), center, lucide::SPARKLES, size, send_fg);
+                                                        send_resp.on_hover_text("Điền bản nháp để xem lại")
+                                                    } else {
+                                                        draw_icon_send(ui.painter(), center, size, send_fg);
+                                                        send_resp
+                                                    };
                                                     send_clicked = send_resp
                                                         .on_hover_cursor(if can_send {
                                                             CursorIcon::PointingHand
@@ -8989,7 +9030,7 @@ impl ZaloGuiApp {
                                         })
                                         .inner;
 
-                                    if self.chat_picker.is_none() && is_ime_busy && response.lost_focus() {
+                                    if composer_active && is_ime_busy && response.lost_focus() {
                                         response.request_focus();
                                     }
                                     if insert_newline_via_enter
@@ -9028,7 +9069,7 @@ impl ZaloGuiApp {
                                             std::iter::once(self.input_message.as_str()),
                                         );
                                     }
-                                    if self.composer_focus_pending && self.chat_picker.is_none() {
+                                    if self.composer_focus_pending && self.chat_picker.is_none() && !self.settings_modal_open {
                                         response.request_focus();
                                         self.composer_focus_pending = false;
                                     }
@@ -9123,14 +9164,16 @@ impl ZaloGuiApp {
                                     }
 
                                     let is_ime_busy = self.ime_is_cjk && (self.ime_active || self.ime_just_committed);
-                                    if self.chat_picker.is_none() && is_ime_busy && response.lost_focus() {
+                                    if composer_active && is_ime_busy && response.lost_focus() {
                                         response.request_focus();
                                     }
 
+                                    // A held key must never submit the draft just produced by a command.
                                     let enter_pressed = chosen_mention.is_none()
                                         && (response.lost_focus()
                                             || response.has_focus())
                                         && send_via_enter
+                                        && !enter_repeated
                                         && !is_ime_busy;
                                     if enter_pressed {
                                         if let Some(sel) = self.composer_sticker_selected {
@@ -9142,7 +9185,12 @@ impl ZaloGuiApp {
                                     let can_send = !self.input_message.trim().is_empty()
                                         || !self.pending_attachments.is_empty();
 
-                                    if let Some(chosen) = send_selected_sticker {
+                                    if (send_clicked || enter_pressed)
+                                        && self.expand_mod_command(ctx, &thread_id, is_group)
+                                    {
+                                        self.composer_sticker_selected = None;
+                                        response.request_focus();
+                                    } else if let Some(chosen) = send_selected_sticker {
                                         self.input_message.clear();
                                         self.dismissed_sticker_suggest_for.clear();
                                         self.composer_sticker_selected = None;
