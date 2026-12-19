@@ -11,7 +11,9 @@
 
 ![Giao diện Rusla với thư mục Bạn thân trên Windows, minh họa bằng dữ liệu mẫu](docs/assets/rusla-windows.png)
 
-- **Gom cuộc trò chuyện:** kéo ảnh đại diện của một người lên người khác. Kéo thêm người vào thư mục, bấm để lọc danh sách, nhấp phải để đổi tên hoặc tách người. Thư mục chỉ lưu trên máy, không tạo nhóm Zalo.
+- **Chuyển hội thoại:** bấm ảnh đại diện trên thanh trái để mở ngay. Nhấp phải để ghim hoặc tắt thông báo. Ảnh của bạn ở cuối thanh mở menu tài khoản.
+- **Tìm kiếm:** nhấn `Ctrl+K`, bấm **Tìm hội thoại** trên thanh tiêu đề hoặc bấm logo Rusla. Gõ tên, nội dung tin nhắn hoặc số điện thoại. Dùng `↑` / `↓` và `Enter` để chọn, `Esc` để đóng.
+- **Gom cuộc trò chuyện:** kéo ảnh đại diện của một người lên người khác, rồi kéo thêm người vào thư mục. Bấm thư mục để chọn người, nhấp phải để đổi tên hoặc tách người. Thư mục chỉ lưu trên máy, không tạo nhóm Zalo.
 - **Cập nhật:** Rusla kiểm tra [lquan-tech/rusla](https://github.com/lquan-tech/rusla/releases) khi mở và mỗi 30 phút. Chọn **Cài Rusla** khi có thông báo hoặc vào **Cài đặt → Cập nhật** để kiểm tra ngay. Ứng dụng xác minh SHA-256 trước khi thay tệp và khởi động lại.
 - **Chuyển từ bản cũ:** nếu nguồn cập nhật vẫn là ctdozlite, chọn **Thoát hoàn toàn** ở khay hệ thống rồi thay tệp chạy bằng `Rusla.exe` mới một lần.
 

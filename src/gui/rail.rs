@@ -61,57 +61,31 @@ impl ZaloGuiApp {
         self.settings.save();
     }
 
-    pub(super) fn select_rail_view(&mut self, folder: &str, filter: ThreadFilter) {
-        self.feed_modal_open = false;
-        self.contacts_view_open = false;
-        self.folder_modal_open = false;
-        self.search_query.clear();
-        self.thread_filter = filter;
-        self.thread_list_cache = None;
-        if !folder.is_empty() || !self.settings.active_chat_folder.is_empty() {
-            self.settings.active_chat_folder = folder.to_owned();
-            self.save_folders();
-        }
-    }
-
-    pub(super) fn render_rail_header(
-        &mut self,
-        ui: &mut egui::Ui,
-        pal: &ThemePalette,
-        compact: bool,
-    ) {
-        let width = if compact { 46.0 } else { ui.available_width() };
+    pub(super) fn render_rail_header(&mut self, ui: &mut egui::Ui, pal: &ThemePalette) {
+        let width = ui.available_width();
         let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::hover());
         let (manage, exit) = rect.split_left_right_at_x(rect.right() - 24.0);
         let edit = ui.interact(manage, ui.id().with("manage_folder"), Sense::click());
         let close = ui.interact(exit, ui.id().with("exit_folder"), Sense::click());
-        ui.painter().rect_filled(rect, 8.0, pal.bg_selected);
         let name = &self.settings.active_chat_folder;
-        if !compact {
-            draw_lucide_icon(
-                ui.painter(),
-                rect.left_center() + Vec2::new(15.0, 0.0),
-                lucide::FOLDER_OPEN,
-                16.0,
-                pal.primary_hover,
-            );
-            let font = FontId::new(13.0, font_family_semibold());
-            ui.painter().text(
-                rect.left_center() + Vec2::new(30.0, 0.0),
-                egui::Align2::LEFT_CENTER,
-                fit_text_to_width(ui, name, &font, manage.width() - 58.0),
-                font,
-                pal.text_primary,
-            );
-        }
-        let gear = if compact {
-            manage.center()
-        } else {
-            manage.right_center() - Vec2::new(13.0, 0.0)
-        };
         draw_lucide_icon(
             ui.painter(),
-            gear,
+            rect.left_center() + Vec2::new(13.0, 0.0),
+            lucide::FOLDER_OPEN,
+            17.0,
+            pal.primary_hover,
+        );
+        let font = FontId::new(14.0, font_family_semibold());
+        ui.painter().text(
+            rect.left_center() + Vec2::new(30.0, 0.0),
+            egui::Align2::LEFT_CENTER,
+            fit_text_to_width(ui, name, &font, manage.width() - 62.0),
+            font,
+            pal.text_primary,
+        );
+        draw_lucide_icon(
+            ui.painter(),
+            manage.right_center() - Vec2::new(16.0, 0.0),
             lucide::SETTINGS,
             15.0,
             if edit.hovered() {
@@ -136,14 +110,15 @@ impl ZaloGuiApp {
             .on_hover_text(format!("Quản lý “{name}”"))
             .clicked()
         {
+            self.close_chat_picker();
             self.folder_modal_open = true;
         }
         if close
             .on_hover_cursor(CursorIcon::PointingHand)
-            .on_hover_text("Xem tất cả hội thoại")
+            .on_hover_text("Đóng thư mục (Esc)")
             .clicked()
         {
-            self.select_rail_view("", ThreadFilter::All);
+            self.close_chat_picker();
         }
     }
 
@@ -232,7 +207,8 @@ impl ZaloGuiApp {
             }
         };
         if let Some(name) = name {
-            self.select_rail_view(&name, ThreadFilter::All);
+            self.close_chat_picker();
+            self.save_folders();
             self.show_toast(format!("Đã gộp vào “{name}” · Nhấp chuột phải để quản lý"));
         }
     }
@@ -244,7 +220,7 @@ impl ZaloGuiApp {
         side: f32,
         gap: f32,
         bottom_h: f32,
-    ) -> Option<(usize, String, bool)> {
+    ) -> Option<usize> {
         let items = folders::shortcuts(
             &self.settings.chat_folders,
             self.threads.iter().enumerate().filter(|(_, t)| {
@@ -267,8 +243,9 @@ impl ZaloGuiApp {
         let mut clicked = None;
         let mut open_folder = None;
         let mut pending_drop = None;
+        let mut pending_action = None;
         let in_chat = !self.feed_modal_open && !self.contacts_view_open;
-        let show_selection = in_chat && self.active_rail_folder().is_none();
+        let show_selection = in_chat && self.chat_picker.is_none();
         let show_hints = !ui.input(|i| i.pointer.any_down() || i.pointer.any_released());
         ui.spacing_mut().scroll.floating = true;
         let scroll_id = Id::new(("conversation_rail", &self.user_uin));
@@ -333,7 +310,9 @@ impl ZaloGuiApp {
                             );
                         }
                         let dot = rect.center() + Vec2::splat(radius * 0.72);
-                        if t.is_group {
+                        if unread > 0 {
+                            paint_badge(ui, pal, rect, unread);
+                        } else if t.is_group {
                             ui.painter().circle_filled(dot, 7.5, pal.bg_app);
                             ui.painter().text(
                                 dot,
@@ -342,15 +321,15 @@ impl ZaloGuiApp {
                                 FontId::new(11.0, font_family_semibold()),
                                 pal.text_secondary,
                             );
-                        } else {
-                            if self
-                                .user_online_map
-                                .get(&t.id)
-                                .is_some_and(|(online, _)| *online)
-                            {
-                                ui.painter().circle_filled(dot, 6.5, pal.bg_app);
-                                ui.painter().circle_filled(dot, 4.5, pal.accent_online);
-                            }
+                        } else if self
+                            .user_online_map
+                            .get(&t.id)
+                            .is_some_and(|(online, _)| *online)
+                        {
+                            ui.painter().circle_filled(dot, 6.5, pal.bg_app);
+                            ui.painter().circle_filled(dot, 4.5, pal.accent_online);
+                        }
+                        if !t.is_group {
                             if let Some(drop) =
                                 self.shortcut_drag(ui, &resp, DropTarget::Person(t), pal)
                             {
@@ -358,9 +337,12 @@ impl ZaloGuiApp {
                             }
                         }
                         if resp.clicked() {
-                            clicked = Some((*i, t.id.clone(), t.is_group));
+                            clicked = Some(*i);
                         }
-                        if resp.hovered() && show_hints {
+                        if let Some(action) = self.thread_context_menu(&resp, *i, pal) {
+                            pending_action = Some(action);
+                        }
+                        if resp.hovered() && show_hints && !resp.context_menu_opened() {
                             let detail = if t.is_group {
                                 "Nhóm Zalo"
                             } else {
@@ -370,9 +352,11 @@ impl ZaloGuiApp {
                         }
                     }
                     Shortcut::Folder { index, members } => {
-                        let active = in_chat
+                        let expanded = self.chat_picker.is_some()
                             && self.settings.chat_folders[*index].name
                                 == self.settings.active_chat_folder;
+                        let active = expanded
+                            || (show_selection && members.contains(&self.selected_thread_index));
                         let unread: usize = members
                             .iter()
                             .filter_map(|i| self.unread_counts.get(&self.threads[*i].id))
@@ -387,15 +371,14 @@ impl ZaloGuiApp {
                             pending_drop = Some(drop);
                         }
                         if resp.clicked() || resp.secondary_clicked() {
-                            let manage = resp.secondary_clicked();
-                            let name = if active && !manage {
-                                String::new()
-                            } else {
-                                f.name.clone()
-                            };
-                            open_folder = Some((name, manage));
+                            open_folder = Some((
+                                f.name.clone(),
+                                rect.center().y,
+                                expanded,
+                                resp.secondary_clicked(),
+                            ));
                         }
-                        if resp.hovered() && show_hints {
+                        if resp.hovered() && show_hints && !expanded {
                             let title = format!("{} · {} người", f.name, members.len());
                             rail_hint(
                                 ui,
@@ -411,18 +394,23 @@ impl ZaloGuiApp {
         });
         if let Some(drop) = pending_drop {
             self.handle_rail_drop(ui.ctx(), drop);
-        } else if let Some((name, manage)) = open_folder {
-            self.select_rail_view(&name, ThreadFilter::All);
-            self.folder_modal_open = manage;
-        } else if let Some((_, _, is_group)) = clicked {
-            self.select_rail_view(
-                "",
-                if is_group {
-                    ThreadFilter::Groups
-                } else {
-                    ThreadFilter::Direct
-                },
-            );
+        } else if let Some((name, y, expanded, manage)) = open_folder {
+            if manage {
+                self.close_chat_picker();
+                self.contacts_view_open = false;
+                self.feed_modal_open = false;
+                self.settings.active_chat_folder = name;
+                self.folder_modal_open = true;
+            } else if expanded {
+                self.close_chat_picker();
+            } else {
+                self.open_chat_picker(ui.ctx(), Some((&name, y)));
+            }
+        } else if let Some(action) = pending_action {
+            self.close_chat_picker();
+            self.contacts_view_open = false;
+            self.feed_modal_open = false;
+            self.apply_thread_action(ui.ctx(), action);
         }
         clicked
     }

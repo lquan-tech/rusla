@@ -5,6 +5,14 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-19
+
+### Giao diện trò chuyện
+
+- Gom điều hướng vào một thanh bên trái, dành phần còn lại của cửa sổ cho cuộc trò chuyện. Bấm ảnh đại diện để mở, nhấp phải để ghim hoặc tắt thông báo.
+- Bấm thư mục để chọn người ngay cạnh ảnh đại diện. Số tin chưa đọc hiển thị trên từng cuộc trò chuyện và thư mục.
+- Nhấn `Ctrl+K`, bấm logo Rusla hoặc **Tìm hội thoại** trên thanh tiêu đề để tìm tin nhắn, lọc hội thoại và tra số điện thoại.
+
 ## [0.2.0] - 2026-12-19
 
 ### Rusla cho Windows x64

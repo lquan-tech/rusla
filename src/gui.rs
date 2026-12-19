@@ -1,6 +1,6 @@
 //! Complete native desktop GUI powered by `eframe` and `egui`.
 //!
-//! Rusla uses a navigation rail, a filterable inbox and a grouped message stream.
+//! Rusla uses a navigation rail, an on-demand chat picker and a grouped message stream.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -35,11 +35,13 @@ pub mod folders;
 pub mod i18n;
 pub(crate) mod messages;
 mod modals;
+mod picker;
 mod poll_card;
 mod rail;
 mod reactions_dialog;
 mod stickers;
 mod theme;
+mod thread_menu;
 #[cfg(target_os = "linux")]
 mod tray;
 #[cfg(windows)]
@@ -61,6 +63,7 @@ pub use messages::{
 };
 use folders::ChatFolder;
 use messages::*;
+use picker::{ChatPicker, ThreadFilter, ThreadListCache};
 use poll_card::*;
 use stickers::*;
 use theme::*;
@@ -2398,9 +2401,6 @@ impl IncomingPopupState {
     }
 }
 
-/// Message search hits for the sidebar: (thread_idx, msg_id, sender, text, is_outgoing).
-pub(crate) type MsgHits = Vec<(usize, String, String, String, bool)>;
-
 /// Active passcode management workflow inside the Settings -> Security panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum AppLockSettingsAction {
@@ -2742,11 +2742,8 @@ pub struct ZaloGuiApp {
     pub(crate) video_player: Option<VideoPlayerModal>,
 
     info_drawer_open: bool,
-    sidebar_collapsed: bool,
-    last_sidebar_rail: bool,
-    /// Sidebar list cache (query, filter, len, fingerprint, selected, indices, at).
-    /// Avoids re-filter+sort (~1300 threads) every repaint (#135).
-    thread_list_cache: crate::gui::workspace::ThreadListCache,
+    chat_picker: Option<ChatPicker>,
+    thread_list_cache: Option<ThreadListCache>,
     /// LLM connection test result (transient, not persisted).
     llm_test_result: Option<String>,
     llm_test_pending: bool,
@@ -3244,7 +3241,8 @@ impl ZaloGuiApp {
             send2me_id,
             reaction_inbox: crate::reactions::ReactionInbox::default(),
 
-            selected_thread_index,            thread_filter: ThreadFilter::All,
+            selected_thread_index,
+            thread_filter: ThreadFilter::All,
             search_query: String::new(),
             input_message: String::new(),
             voice_recorder: None,
@@ -3271,8 +3269,7 @@ impl ZaloGuiApp {
             video_player: None,
             status_msg: "Trực tuyến · Sẵn sàng".into(),
             info_drawer_open: loaded_settings.info_drawer_open,
-            sidebar_collapsed: false,
-            last_sidebar_rail: false,
+            chat_picker: None,
             thread_list_cache: None,
             llm_test_result: None,
             llm_test_pending: false,
@@ -4940,6 +4937,7 @@ impl ZaloGuiApp {
         self.reminder_modal_open = false;
         self.remind_custom_open = false;
         self.folder_modal_open = false;
+        self.close_chat_picker();
         self.update_modal_open = false;
         self.dev_panel_open = false;
         self.image_viewer = None;
@@ -5019,9 +5017,7 @@ impl ZaloGuiApp {
         );
         self.archived_ui_rev = self.archived_ui_rev.wrapping_add(1);
         self.folder_modal_open = false;
-        self.search_query.clear();
-        self.thread_filter = ThreadFilter::All;
-        self.thread_list_cache = None;
+        self.close_chat_picker();
     }
 
     pub(super) fn on_split_priority_inbox_toggled(&mut self, enabled: bool, previous: bool) {
@@ -9704,44 +9700,6 @@ impl ZaloGuiApp {
         ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!is_max));
     }
 
-    pub(super) fn expand_window_from_narrow(&mut self, ctx: &egui::Context) {
-        self.sidebar_collapsed = false;
-        #[cfg(target_os = "windows")]
-        {
-            let hwnd = self.resolve_windows_hwnd();
-            if hwnd != 0 {
-                if let Some(cur) = win32_frameless::get_window_rect(hwnd) {
-                    let ppp = ctx.pixels_per_point().max(1.0);
-                    let target_w = (1000.0 * ppp).round() as i32;
-                    let target_h = cur.height().max((640.0 * ppp).round() as i32);
-                    let mut next = WinRect {
-                        left: cur.left,
-                        top: cur.top,
-                        right: cur.left + target_w.max(cur.width()),
-                        bottom: cur.top + target_h,
-                    };
-                    if let Some(work) = win32_frameless::get_monitor_work_area(hwnd) {
-                        if next.right > work.right {
-                            let shift = next.right - work.right;
-                            next.left = (next.left - shift).max(work.left);
-                            next.right = (next.left + target_w.max(cur.width())).min(work.right);
-                        }
-                        if next.bottom > work.bottom {
-                            let shift = next.bottom - work.bottom;
-                            next.top = (next.top - shift).max(work.top);
-                            next.bottom = (next.top + target_h).min(work.bottom);
-                        }
-                    }
-                    win32_frameless::set_window_rect(hwnd, next, false);
-                    ctx.request_repaint();
-                    return;
-                }
-            }
-        }
-        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(1000.0, 680.0)));
-        ctx.request_repaint();
-    }
-
     fn restore_before_drag_if_maximized(&mut self, ctx: &egui::Context) {
         #[cfg(target_os = "windows")]
         if self.win_maximized {
@@ -10254,6 +10212,11 @@ impl ZaloGuiApp {
                             buttons_left_x = r.rect.left() - 8.0;
                             if r.clicked() {
                                 self.is_logged_in = true;
+                            }
+                        }
+                        if self.is_logged_in && !self.app_locked {
+                            if let Some(left) = self.render_chat_search_button(ui, pal) {
+                                buttons_left_x = left;
                             }
                         }
                     });

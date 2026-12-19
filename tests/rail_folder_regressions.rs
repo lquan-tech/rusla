@@ -51,6 +51,37 @@ fn grouping_follows_ids_across_inbox_reorders_and_visibility_changes() {
 }
 
 #[test]
+fn short_rail_keeps_folders_then_pins_and_surfaces_new_activity_from_summaries() {
+    let mut folders = vec![];
+    group_people(&mut folders, "a", "b").unwrap();
+    let mut inbox = [
+        person("old"),
+        person("a"),
+        person("pin"),
+        person("b"),
+        person("new"),
+    ];
+    inbox[0].messages.push(zalo_rust::chat::ChatMessage {
+        ts: 1_800_000_000_000,
+        ..Default::default()
+    });
+    inbox[2].presentation.pinned = true;
+    inbox[4].presentation.last_message_ts = 1_800_000_001;
+    assert_eq!(
+        shortcuts(&folders, inbox.iter().enumerate()),
+        [
+            Shortcut::Folder {
+                index: 0,
+                members: vec![1, 3]
+            },
+            Shortcut::Chat(2),
+            Shortcut::Chat(4),
+            Shortcut::Chat(0),
+        ]
+    );
+}
+
+#[test]
 fn moving_between_folders_releases_the_last_person_and_preserves_legacy_tabs() {
     let tab: ChatFolder = serde_json::from_value(json!({
         "name": "Thư mục 1",

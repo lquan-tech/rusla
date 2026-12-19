@@ -475,6 +475,10 @@ fn load_ctx_temp<T: Clone + Default + Send + Sync + 'static>(
     ctx.data(|d| d.get_temp::<T>(Id::new(key)).unwrap_or_default())
 }
 
+pub(super) fn setup_open(ctx: &egui::Context) -> bool {
+    load_ctx_temp::<AppLockSetupModalState>(ctx, APP_LOCK_SETUP_STATE_KEY).open
+}
+
 /// Store a typed temporary UI state in `egui::Context` data store.
 fn save_ctx_temp<T: Clone + Send + Sync + 'static>(
     ctx: &egui::Context,

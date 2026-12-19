@@ -53,7 +53,9 @@ Trên macOS và Linux, mở app từ menu ứng dụng hay từ terminal ở b�
 3. Sau khi xác nhận, phiên làm việc được mã hoá và lưu vào `session.json` (bảo vệ bằng `session_vault` từ `v0.1.7`: Windows DPAPI; khóa theo máy/người dùng trên macOS/Linux). Ở những lần mở tiếp theo, ứng dụng tự nạp lại phiên này mà không cần quét lại mã QR.
 
 ### 2.2. Nhắn tin & Gợi ý Sticker tự động
-- **Tìm kiếm, hộp thư Ưu tiên / Khác & tắt thông báo 2 chiều:** Sử dụng ô tìm kiếm phía trên danh sách bên trái (hỗ trợ tìm tiếng Việt không dấu), lọc theo tab *Tất cả*, *Ưu tiên*, *Khác* (`#260`), *Cá nhân*, *Nhóm*, và đồng bộ trạng thái tắt thông báo hai chiều với Zalo PC (`#269`).
+- **Thanh trái:** bấm ảnh đại diện để mở trò chuyện cá nhân hoặc nhóm. Nhấp phải để ghim, đánh dấu đã đọc hoặc tắt thông báo. Bấm ảnh của bạn ở cuối thanh để quản lý tài khoản.
+- **Thư mục cá nhân:** kéo ảnh đại diện của một người lên người khác để gom chung. Bấm thư mục để chọn người trong bảng nhỏ bên cạnh; nhấp phải vào thư mục để đổi tên hoặc tách người. Mỗi cuộc trò chuyện vẫn độc lập.
+- **Tìm hội thoại:** nhấn `Ctrl+K` (macOS: `⌘ K`), bấm logo Rusla hoặc bấm **Tìm hội thoại** trên thanh tiêu đề. Tìm theo tên, tin nhắn (hỗ trợ tiếng Việt không dấu) hoặc số điện thoại. Có thể lọc theo *Cá nhân*, *Nhóm*, *Đã ghim*, *Người lạ* và *Ưu tiên* / *Khác* khi bật chia hộp thư. Dùng `↑` / `↓` rồi `Enter` để mở kết quả. Bấm ra ngoài hoặc nhấn `Esc` để đóng.
 - **Gợi ý nhãn dán khi đang gõ:**
   - Khi nhập từ khóa hoặc cụm từ ngắn trong ô chat (`xin chào`, `cảm ơn`, `ok`, `haha`, `buồn`, `khóc`, `nhớ`, `cố lên`, `mệt quá`, `đi chơi`, `trà sữa`...), ứng dụng tự động truy vấn API sticker của Zalo và hiển thị dải gợi ý phía trên khung soạn thảo.
   - Bấm trực tiếp vào sticker để gửi, hoặc dùng phím mũi tên `↑` để chọn lên thanh gợi ý, `←` / `→` để di chuyển, `Enter` để gửi và `Esc` để đóng.

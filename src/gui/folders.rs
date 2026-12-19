@@ -1,6 +1,7 @@
 //! Local conversation folders, persisted with the current account's inbox settings.
 
 use crate::chat::Thread;
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -72,6 +73,7 @@ pub fn shortcuts<'a>(
             members: Vec::new(),
         });
     }
+    let mut chats = Vec::new();
     for (i, thread) in visible {
         if !thread.is_group {
             if let Some(Shortcut::Folder { members, .. }) = by_member
@@ -82,9 +84,15 @@ pub fn shortcuts<'a>(
                 continue;
             }
         }
-        result.push(Shortcut::Chat(i));
+        // A new conversation may be appended to the inbox, or have only a local summary.
+        chats.push((
+            Reverse((thread.presentation.pinned, thread.sidebar_activity_ts())),
+            i,
+        ));
     }
     result.retain(|item| !matches!(item, Shortcut::Folder { members, .. } if members.is_empty()));
+    chats.sort_unstable();
+    result.extend(chats.into_iter().map(|(_, i)| Shortcut::Chat(i)));
     result
 }
 
