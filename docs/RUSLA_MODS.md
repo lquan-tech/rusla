@@ -1,4 +1,4 @@
-# Rusla Mods · v0.3.2
+# Rusla Mods · v0.3.3
 
 Sau khi đăng nhập, mở **Cài đặt → Rusla Mods**. Tất cả plugin đều tắt mặc định. Mỗi tài khoản có danh sách plugin, trạng thái bật/tắt và cấu hình riêng trên máy.
 
@@ -15,7 +15,7 @@ Chọn **Mới** để xem QuickCommands và ThemeEngine. Bấm công tắc đ�
 | Plugin | Cách dùng |
 | --- | --- |
 | **QuickCommands** | [Đính kèm ảnh đại diện, tính toán, chia tiền và điền mẫu câu](#lệnh-nhanh). Gõ `/` trong ô soạn để xem gợi ý. |
-| **ThemeEngine** | [Đặt ảnh nền trên máy](#ảnh-nền-riêng), chọn một trong 6 bảng màu hoặc phối màu riêng. Xem trước **Tối** và **Sáng**, chỉnh độ đậm nền, màu tin gửi đi và [chia sẻ giao diện](#chia-sẻ-giao-diện). |
+| **ThemeEngine** | [Đặt ảnh, video MP4 hoặc nền từ Wallpaper Engine](#ảnh-nền-riêng), chọn một trong 6 bảng màu hoặc phối màu riêng. Xem trước **Tối** và **Sáng**, chỉnh độ đậm nền, màu tin gửi đi và [chia sẻ giao diện](#chia-sẻ-giao-diện). |
 | **BetterTimestamps** | Hiện giờ gửi đến từng giây theo múi giờ trên máy. Có thể thêm ngày tháng cạnh tên người gửi và luôn hiện giờ ở các tin liên tiếp. Ô hẹp chỉ hiện giờ để dành chỗ cho tên. |
 | **CharacterCounter** | Chọn đếm ký tự, từ hoặc byte UTF-8 ở ô soạn tin. Rê chuột lên con số để xem cả ba. Emoji ghép và chữ có dấu kết hợp được tính theo ký tự hiển thị. Đặt ngưỡng đổi màu để nhắc khi soạn dài; 0 là tắt cảnh báo. Bạn vẫn có thể gửi khi vượt ngưỡng. |
 | **CleanLinks** | Khi bản nháp có liên kết kèm tham số theo dõi, bấm biểu tượng chổi hoặc nhấp phải vào ô soạn → **Làm sạch liên kết**. Xem lại trước khi gửi. Nhấp phải vào tin chứa liên kết → **Sao chép liên kết sạch** để lấy bản đã lọc. |
@@ -45,11 +45,16 @@ Trong **Mẫu câu của bạn**, mỗi dòng là một mẫu `/lenh = Nội dun
 
 ### Ảnh nền riêng
 
-1. Mở **ThemeEngine → Tùy chỉnh** trong Rusla Mods, hoặc **Cài đặt → Giao diện → Hình nền trò chuyện → Mở ThemeEngine**. Bấm **Chọn ảnh…** và chọn PNG, JPEG hoặc WebP trên máy, tối đa 16 MiB, 25 megapixel và 8.192 px mỗi chiều.
-2. Chọn **Toàn khung chat** hoặc **Chỉ vùng tin nhắn**. **Lấp đầy** cắt phần thừa ở hai bên hoặc trên dưới. **Vừa ảnh** giữ trọn ảnh. Cả hai đều giữ tỉ lệ gốc.
-3. Chỉnh **Độ rõ** và **Làm mờ** rồi bấm **Lưu và bật** hoặc **Lưu thay đổi**. Để xóa nền, chọn **Bỏ ảnh** rồi lưu.
+Mở **Cài đặt → Rusla Mods → ThemeEngine → Tùy chỉnh**, hoặc **Cài đặt → Giao diện → Hình nền trò chuyện → Mở ThemeEngine**.
 
-Chỉ bạn thấy ảnh nền trên máy này. Rusla lưu đường dẫn riêng theo tài khoản, không tải ảnh lên Zalo và không đưa ảnh hay đường dẫn vào `.ruslatheme`. Nếu di chuyển hoặc xóa tệp, Rusla dùng màu nền; bấm **Đổi ảnh…** để chọn lại.
+- **Ảnh:** bấm **Chọn tệp…** để mở PNG, JPEG, WebP hoặc GIF (khung đầu tiên). Giới hạn 16 MiB, 25 megapixel và 8.192 px mỗi chiều.
+- **Video:** chọn MP4 trên máy, tối đa 1 GiB. Rusla phát lặp không tiếng, mặc định **24 FPS**, có thể chọn **30 FPS**. Khung hình được thu gọn trong 1.280 × 720 px. Video tự tạm dừng khi thu nhỏ hoặc ẩn Rusla xuống khay hệ thống. Nếu thiếu FFmpeg, cài bằng `winget install Gyan.FFmpeg` rồi mở lại Rusla, hoặc đặt `ffmpeg.exe` cạnh `Rusla.exe`.
+- **Wallpaper Engine trên Windows:** mở Wallpaper Engine rồi bấm **Nhập từ Wallpaper Engine** để lấy nền của màn hình chính. Chọn **Tự đổi nền theo Wallpaper Engine** để Rusla kiểm tra nền mới mỗi 10 giây khi cửa sổ đang hiển thị. Bỏ chọn để giữ riêng nền đã nhập. Rusla dùng lệnh `getWallpaper` và đọc lựa chọn đã lưu trong `config.json` nếu lệnh trả về trống.
+- **Dự án trên máy:** bấm **Chọn tệp…** và mở `project.json` trong thư mục nền. Với Scene (`.pkg`) hoặc Web, Rusla chỉ dùng ảnh xem trước tĩnh nếu có.
+
+Chọn **Toàn khung chat** hoặc **Chỉ vùng tin nhắn**. **Lấp đầy** cắt phần thừa, **Vừa ảnh** giữ trọn khung hình. Chỉnh **Độ rõ** và **Làm mờ** rồi bấm **Lưu và bật** hoặc **Lưu thay đổi**. Để xóa nền, chọn **Bỏ nền** rồi lưu.
+
+Chỉ bạn thấy nền trên máy này. Rusla lưu lựa chọn riêng theo tài khoản, không tải tệp lên Zalo và không đưa tệp, đường dẫn hay thiết lập đồng bộ vào `.ruslatheme`. Nếu di chuyển hoặc xóa tệp, bấm **Đổi tệp…** để chọn lại.
 
 ThemeEngine lấy cảm hứng từ cách đặt ảnh nền và làm mờ của [BetterDiscord Themes](https://betterdiscord.app/themes). Rusla dùng giao diện Rust và định dạng `.ruslatheme` riêng, không chạy tệp `.theme.css` của Discord.
 

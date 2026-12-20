@@ -1,7 +1,7 @@
 //! Plugin catalogue, settings, per-chat tools and the Rhai editor.
 
 use super::*;
-use crate::mods::{Theme, ToolOptions};
+use crate::mods::{wallpaper_engine, Theme, ToolOptions};
 
 #[derive(Default, PartialEq, Eq, Clone, Copy)]
 enum Filter {
@@ -36,7 +36,7 @@ enum PanelResult {
     Imported(Plugin),
     ThemeImported(Theme),
     ThemeExported(String),
-    BackgroundPicked(std::path::PathBuf),
+    BackgroundPicked(wallpaper_engine::Source, bool),
     Validated(Plugin, Option<String>),
     Preview(String),
     Exported,
@@ -60,6 +60,13 @@ pub(super) struct Panel {
 }
 
 impl Panel {
+    pub(super) fn background_editor(&mut self) -> Option<&mut wallpaper::Editor> {
+        match self.editor.as_mut()? {
+            Editor::Tools { background, .. } => background.as_deref_mut(),
+            _ => None,
+        }
+    }
+
     pub(super) fn error(&mut self, reason: String) {
         self.status = Some((true, reason));
     }
@@ -126,11 +133,24 @@ impl Panel {
     }
 
     fn pick_theme(&mut self, ctx: &egui::Context, action: tools::ThemeFile) {
+        if matches!(action, tools::ThemeFile::FromEngine) {
+            self.run(
+                ctx,
+                "Đang đọc nền hiện tại của Wallpaper Engine…",
+                || {
+                    wallpaper_engine::current()
+                        .map(|source| PanelResult::BackgroundPicked(source, true))
+                },
+            );
+            return;
+        }
         self.run(ctx, "Đang chọn giao diện…", move || {
             if matches!(action, tools::ThemeFile::PickBackground) {
-                Ok(attachments::pick_single_image()
-                    .map(PanelResult::BackgroundPicked)
-                    .unwrap_or(PanelResult::Cancelled))
+                let Some(path) = attachments::pick_wallpaper() else {
+                    return Ok(PanelResult::Cancelled);
+                };
+                wallpaper_engine::resolve(&path)
+                    .map(|source| PanelResult::BackgroundPicked(source, false))
             } else if let tools::ThemeFile::Export(theme) = action {
                 let Some(dir) = pick_native_folder_dialog("Chọn thư mục để xuất giao diện")
                 else {
@@ -168,13 +188,10 @@ impl ZaloGuiApp {
                 );
             }
             Ok(PanelResult::Exported) => panel.info("Đã xuất tệp .ruslaplugin."),
-            Ok(PanelResult::BackgroundPicked(path)) => {
-                if let Some(Editor::Tools {
-                    background: Some(editor),
-                    ..
-                }) = &mut panel.editor
-                {
-                    editor.select(path);
+            Ok(PanelResult::BackgroundPicked(source, linked)) => {
+                if let Some(editor) = panel.background_editor() {
+                    self.mods.playback.stop_watching();
+                    editor.select(source, linked);
                     panel.reveal_result = false;
                 }
             }
@@ -243,7 +260,7 @@ fn builtin_info(kind: Builtin) -> (&'static str, &'static str, &'static str) {
         ),
         Builtin::ThemeEngine => (
             "ThemeEngine",
-            "Đặt ảnh nền, chỉnh độ mờ, phối màu và chia sẻ giao diện.",
+            "Ảnh, video MP4 và Wallpaper Engine. Chỉnh độ mờ, phối màu và chia sẻ giao diện.",
             lucide::SPARKLES,
         ),
         Builtin::BetterTimestamps => (

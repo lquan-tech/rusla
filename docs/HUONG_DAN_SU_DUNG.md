@@ -84,7 +84,7 @@ Trên macOS và Linux, mở app từ menu ứng dụng hay từ terminal ở b�
 Mở **Cài đặt → Rusla Mods** sau khi đăng nhập. Chọn **Mới** để tìm QuickCommands và ThemeEngine, rồi chọn **Tùy chỉnh → Lưu và bật** cho tài khoản hiện tại.
 
 - **QuickCommands:** gõ `/chao` để điền mẫu câu, `/avatar` để đính kèm ảnh của bạn, `/avatar @tên` để chọn người trong hội thoại, `/math 12*3` để tính hoặc `/chia 350000 3` để chia tiền. Nhấn phím gửi một lần để xem lại, lần nữa để gửi.
-- **ThemeEngine:** chọn ảnh nền trên máy, căn ảnh, chỉnh độ mờ và phối màu. Chỉ bạn thấy thay đổi.
+- **ThemeEngine:** [chọn ảnh, video MP4 hoặc nền từ Wallpaper Engine](RUSLA_MODS.md#ảnh-nền-riêng), căn hình, chỉnh độ mờ và phối màu. Video dùng FFmpeg, phát lặp không tiếng và tự tạm dừng khi thu nhỏ Rusla.
 - **PersonalNotes:** nhấp phải vào ảnh đại diện để ghi chú riêng. **StreamerMode:** nhấn `Ctrl+Shift+S` để che hoặc hiện lại trò chuyện.
 - Các plugin khác cho phép hiện giờ đến từng giây, đếm ký tự, làm sạch liên kết hoặc sao chép trích dẫn.
 

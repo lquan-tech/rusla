@@ -6168,6 +6168,12 @@ fn render_message_status(
     }
 }
 
+pub(super) struct MessageTheme<'a> {
+    pub palette: &'a ThemePalette,
+    pub profile: &'a crate::mods::Profile,
+    pub wallpaper: Option<mods_ui::WallpaperFrame>,
+}
+
 pub(super) fn render_chat_bubble(
     ui: &mut egui::Ui,
     msg: &ChatMessage,
@@ -6177,8 +6183,7 @@ pub(super) fn render_chat_bubble(
     is_group: bool,
     thread_name: &str,
     sender_avatar: Option<&str>,
-    pal: &ThemePalette,
-    mods_ui: &super::mods_ui::ModsUi,
+    theme: &MessageTheme<'_>,
     sticker_textures: &HashMap<String, TextureHandle>,
     loading_stickers: &mut HashSet<String>,
     failed_stickers: &HashMap<String, (u8, std::time::Instant)>,
@@ -6196,7 +6201,8 @@ pub(super) fn render_chat_bubble(
     md: MdOptions,
     voice_playback: Option<&VoicePlaybackView<'_>>,
 ) -> Option<BubbleAction> {
-    let mods = &mods_ui.profile;
+    let pal = theme.palette;
+    let mods = theme.profile;
     let avatar_size = if ui.available_width() < 360.0 { 32.0 } else { 38.0 };
     let avatar_gap = 12.0;
     let column_width = (ui.available_width() - avatar_size - avatar_gap).max(0.0);
@@ -6692,10 +6698,19 @@ pub(super) fn render_chat_bubble(
         })
         .inner
     });
+    // ThemeEngine keeps the same content-sized backdrop and hit area on hover.
+    let themed = mods.on(crate::mods::Builtin::ThemeEngine);
+    let width = if themed { readable_width.min(column_width) } else { column_width };
     let mut bounds = row.response.rect;
-    bounds.set_right(bounds.left() + avatar_size + avatar_gap + column_width);
+    bounds.set_width(avatar_size + avatar_gap + width);
     let hovered = ui.rect_contains_pointer(bounds);
-    if hovered {
+    if let Some(wallpaper) = &theme.wallpaper {
+        let plate = bounds.expand2(Vec2::new(7.0, 2.0));
+        ui.painter().set(
+            highlight,
+            wallpaper.message_backdrop(plate, hovered, pal.bg_chat_canvas),
+        );
+    } else if hovered && !themed {
         ui.painter().set(
             highlight,
             egui::Shape::rect_filled(
@@ -6704,12 +6719,6 @@ pub(super) fn render_chat_bubble(
                 pal.bg_chat_canvas.lerp_to_gamma(pal.bg_app, 0.38),
             ),
         );
-    } else if mods_ui.has_wallpaper() {
-        let mut plate = bounds;
-        plate.set_right((plate.left() + avatar_size + avatar_gap + readable_width).min(bounds.right()));
-        ui.painter().set(highlight, egui::Shape::rect_filled(
-            plate.expand2(Vec2::new(7.0, 2.0)), 8.0, pal.bg_chat_canvas.gamma_multiply(0.84),
-        ));
     }
     if prev_same_sender
         && (hovered

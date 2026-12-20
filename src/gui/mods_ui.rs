@@ -5,6 +5,8 @@ mod panel;
 mod tools;
 mod wallpaper;
 
+pub(super) use wallpaper::WallpaperFrame;
+
 use super::*;
 use crate::mods::{
     chat_key, Builtin, Command, Event, Output, Permission, Plugin, Profile, Runtime,
@@ -22,6 +24,7 @@ pub(super) struct ModsUi {
     pending: Option<PendingDraft>,
     avatar_job: Option<avatar::Job>,
     wallpaper: wallpaper::Wallpaper,
+    playback: wallpaper::Playback,
     counter: Option<(Id, crate::mods::TextCount)>,
     cleanable: Option<(Id, bool)>,
     command_finished: bool,
@@ -46,6 +49,7 @@ impl ModsUi {
         self.pending = None;
         self.cancel_avatar();
         self.wallpaper = wallpaper::Wallpaper::default();
+        self.playback = wallpaper::Playback::default();
         self.live_since_ms = None;
         self.panel = panel::Panel::default();
     }
@@ -295,14 +299,20 @@ impl ZaloGuiApp {
         self.mods.command_finished = false;
         self.receive_mod_editor_result(ctx);
         self.receive_avatar(ctx);
-        if !self.app_locked
-            && !self.account_switch_in_flight
-            && !self.mods.streaming()
-            && self.mods.profile.on(Builtin::ThemeEngine)
+        if self.mods.account.is_empty()
+            || self.app_locked
+            || self.account_switch_in_flight
+            || self.mods.streaming()
+            || self.allow_quit
         {
-            self.mods.wallpaper.sync(ctx, &self.mods.profile.background);
-        } else {
             self.mods.wallpaper = wallpaper::Wallpaper::default();
+            self.mods.playback = wallpaper::Playback::default();
+        } else {
+            let visible = !self.is_parked_in_windows_tray()
+                && ctx.input(|i| i.viewport().minimized != Some(true))
+                && ctx.screen_rect().size().min_elem() >= 64.0;
+            let editing = self.settings_modal_open && self.settings_tab == SettingsTab::Mods;
+            self.mods.sync_wallpapers(ctx, visible, editing);
         }
         while let Some(runtime) = &self.mods.runtime {
             match runtime.try_next() {

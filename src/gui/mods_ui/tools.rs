@@ -7,6 +7,7 @@ pub(super) enum ThemeFile {
     Import,
     Export(Theme),
     PickBackground,
+    FromEngine,
 }
 
 pub(super) fn edit_options(
@@ -96,8 +97,8 @@ fn theme_editor(
     let preview = ThemePalette::mod_theme(*dark, *theme);
     preview_chat(ui, &preview, background);
     ui.add_space(3.0);
-    if background.controls(ui, pal) {
-        return Some(ThemeFile::PickBackground);
+    if let Some(action) = background.controls(ui, pal) {
+        return Some(action);
     }
     ui.add_space(3.0);
     ui.strong("Bảng màu");
@@ -209,7 +210,7 @@ fn preview_chat(ui: &mut egui::Ui, pal: &ThemePalette, bg: &wallpaper::Editor) {
     } else {
         Rect::from_min_max(at(38.0, 0.0), at(rect.width(), 80.0))
     };
-    bg.preview.paint(&painter, area, &bg.settings);
+    let wallpaper = bg.preview.paint(&painter, area, &bg.settings);
     painter.rect_filled(
         Rect::from_min_max(rect.min, at(38.0, rect.height())),
         9.0,
@@ -236,12 +237,13 @@ fn preview_chat(ui: &mut egui::Ui, pal: &ThemePalette, bg: &wallpaper::Editor) {
             color,
         );
     };
-    if bg.settings.file.is_some() && bg.settings.opacity > 0 {
-        painter.rect_filled(
-            Rect::from_min_max(at(46.0, 6.0), at(190.0, 48.0)),
-            6.0,
-            pal.bg_chat_canvas.gamma_multiply(0.84),
-        );
+    if let Some(wallpaper) = wallpaper {
+        let plate = Rect::from_min_max(at(46.0, 6.0), at(190.0, 48.0));
+        painter.add(wallpaper.message_backdrop(
+            plate,
+            ui.rect_contains_pointer(plate),
+            pal.bg_chat_canvas,
+        ));
     }
     label(51.0, 18.0, "Mai Chi", pal.primary_hover);
     label(104.0, 18.0, "09:15", pal.text_muted);

@@ -17,6 +17,8 @@ pub struct Background {
     pub blur: u8,
     pub fit: bool,
     pub workspace: bool,
+    pub video_fps: u8,
+    pub follow_engine: bool,
 }
 
 impl Default for Background {
@@ -27,7 +29,23 @@ impl Default for Background {
             blur: 0,
             fit: false,
             workspace: true,
+            video_fps: 24,
+            follow_engine: false,
         }
+    }
+}
+
+impl Background {
+    pub fn fps(&self) -> u8 {
+        if self.video_fps == 30 {
+            30
+        } else {
+            24
+        }
+    }
+
+    pub fn is_video(&self) -> bool {
+        self.file.as_deref().is_some_and(super::video::is_mp4)
     }
 }
 
@@ -46,7 +64,7 @@ fn read_image(path: &Path) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-fn decode(bytes: &[u8], max_edge: u32) -> Result<DynamicImage, String> {
+fn decode(bytes: &[u8], max_edge: u32, allow_gif_preview: bool) -> Result<DynamicImage, String> {
     if bytes.len() > LIMIT {
         return Err(INVALID.into());
     }
@@ -56,7 +74,8 @@ fn decode(bytes: &[u8], max_edge: u32) -> Result<DynamicImage, String> {
     if !matches!(
         reader.format(),
         Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP)
-    ) {
+    ) && !(allow_gif_preview && reader.format() == Some(ImageFormat::Gif))
+    {
         return Err(INVALID.into());
     }
     let mut limits = image::Limits::default();
@@ -84,16 +103,21 @@ fn decode(bytes: &[u8], max_edge: u32) -> Result<DynamicImage, String> {
     Ok(image)
 }
 
-pub fn load_background(path: &Path, blur: u8) -> Result<image::RgbaImage, String> {
+pub(super) fn require_local(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     let local = matches!(path.components().next(), Some(std::path::Component::Prefix(p))
         if matches!(p.kind(), std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_)));
     #[cfg(not(windows))]
     let local = !path.as_os_str().as_encoded_bytes().starts_with(b"//");
     if !local || !path.is_absolute() {
-        return Err("Hãy chọn ảnh từ ổ đĩa trên máy.".into());
+        return Err("Hãy chọn tệp nền từ ổ đĩa trên máy.".into());
     }
-    let mut image = decode(&read_image(path)?, 2048)?;
+    Ok(())
+}
+
+pub fn load_background(path: &Path, blur: u8) -> Result<image::RgbaImage, String> {
+    require_local(path)?;
+    let mut image = decode(&read_image(path)?, 2048, true)?;
     if blur > 0 {
         image = image.fast_blur(f32::from(blur.min(24)));
     }
@@ -109,7 +133,7 @@ pub struct AvatarImage {
 /// Cache entries may be JPEG/WebP despite a .png extension. Re-encode only the
 /// visible pixels to a real PNG, dropping metadata before offering it for upload.
 pub fn prepare_avatar(bytes: &[u8], dir: &Path) -> Result<AvatarImage, String> {
-    let image = decode(bytes, 2048)?;
+    let image = decode(bytes, 2048, false)?;
     let mut png = Cursor::new(Vec::new());
     image
         .write_to(&mut png, ImageFormat::Png)

@@ -5139,7 +5139,7 @@ impl ZaloGuiApp {
                 let central_rect = ui.max_rect();
                 ui.set_clip_rect(central_rect);
                 ui.set_max_width(central_rect.width());
-                self.mods.paint_background(ui, central_rect, true);
+                let workspace_wallpaper = self.mods.paint_background(ui, central_rect, true);
                 let header_narrow = central_rect.width() < 460.0;
                 let header_compact = central_rect.width() < 560.0;
                 if let Some((thread_id, thread_name, thread_avatar, is_group, _msg_count, thread_vanish)) =
@@ -6633,7 +6633,7 @@ impl ZaloGuiApp {
                         Vec2::new(chat_host_w, msg_area_height),
                         Sense::hover(),
                     );
-                    self.mods.paint_background(ui, chat_host_rect, false);
+                    let wallpaper = self.mods.paint_background(ui, chat_host_rect, false).or(workspace_wallpaper);
                     let mut chat_host_ui = ui.new_child(
                         egui::UiBuilder::new()
                             .id_salt(("chat_scroll_host", &thread_id))
@@ -6872,6 +6872,11 @@ impl ZaloGuiApp {
                                             } else {
                                                 (HashMap::new(), HashMap::new())
                                             };
+                                            let message_theme = MessageTheme {
+                                                palette: pal,
+                                                profile: &self.mods.profile,
+                                                wallpaper,
+                                            };
                                             for (pos, &idx) in visible_indices.iter().enumerate() {
                                                 // Later photos of an album are drawn inside the first one's grid.
                                                 let run_len = album_runs[pos];
@@ -6914,7 +6919,7 @@ impl ZaloGuiApp {
                                                     if pos > 0 {
                                                         ui.add_space(10.0);
                                                     }
-                                                    render_date_divider(ui, msg, pal, self.mods.has_wallpaper());
+                                                    render_date_divider(ui, msg, pal, message_theme.wallpaper.is_some());
                                                     ui.add_space(10.0);
                                                 }
 
@@ -7030,8 +7035,7 @@ impl ZaloGuiApp {
                                                         is_group,
                                                         display_sender_fallback,
                                                         sender_ava_opt,
-                                                        pal,
-                                                        &self.mods,
+                                                        &message_theme,
                                                         &self.sticker_textures,
                                                         &mut self.loading_stickers,
                                                         &self.failed_stickers,

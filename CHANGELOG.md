@@ -5,6 +5,17 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-20
+
+### Đã thêm
+
+- **ThemeEngine:** Chọn video MP4 trên máy làm nền động, phát lặp không tiếng ở 24 hoặc 30 FPS bằng FFmpeg. Video tự tạm dừng khi thu nhỏ hoặc ẩn Rusla xuống khay hệ thống.
+- **Wallpaper Engine:** Nhập nền trên màn hình chính, tùy chọn tự đổi nền theo Wallpaper Engine hoặc mở `project.json` trên máy. Dự án Scene và Web chỉ dùng ảnh xem trước tĩnh nếu có.
+
+### Đã sửa
+
+- **ThemeEngine:** Khi rê chuột lên tin nhắn, chỉ ảnh nền phía sau tin nhắn mờ nhẹ. Chữ vẫn rõ và không còn dải màu phủ ngang khung chat.
+
 ## [0.3.2] - 2026-12-20
 
 ### Rusla Mods

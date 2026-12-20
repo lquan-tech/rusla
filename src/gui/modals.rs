@@ -5517,7 +5517,7 @@ impl ZaloGuiApp {
                                                 ui,
                                                 inner_w,
                                                 "Hình nền trò chuyện",
-                                                Some("Dùng ThemeEngine để chọn ảnh trên máy và chỉnh độ mờ riêng cho tài khoản này."),
+                                                Some("Chọn ảnh, video MP4 hoặc nền từ Wallpaper Engine cho tài khoản này."),
                                                 None,
                                                 pal,
                                             );

@@ -4,6 +4,8 @@ mod builtins;
 mod commands;
 pub mod images;
 mod runtime;
+pub mod video;
+pub mod wallpaper_engine;
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};

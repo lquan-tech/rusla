@@ -310,7 +310,7 @@ pub fn pick_single_file() -> Option<PathBuf> {
     pick_native_files(false, false).into_iter().next()
 }
 
-pub fn pick_single_image() -> Option<PathBuf> {
+pub fn pick_wallpaper() -> Option<PathBuf> {
     pick_native_files(true, false).into_iter().next()
 }
 
@@ -504,7 +504,10 @@ fn pick_native_folder() -> Option<PathBuf> {
 #[cfg(target_os = "macos")]
 fn pick_native_files(images_only: bool, multi: bool) -> Vec<PathBuf> {
     let (prompt, of_type) = if images_only && !multi {
-        ("Chọn ảnh nền trên máy", " of type {\"public.image\"}")
+        (
+            "Chọn ảnh, video MP4 hoặc project.json",
+            " of type {\"public.image\", \"public.mpeg-4\", \"public.json\"}",
+        )
     } else if images_only {
         (
             "Chọn hình ảnh để gửi qua Zalo",
@@ -566,7 +569,9 @@ fn pick_files_with_helpers(
         zenity_args.extend(["--multiple", "--separator=\n"]);
     }
     if images_only && !multi {
-        zenity_args.push("--file-filter=Ảnh nền | *.png *.jpg *.jpeg *.webp");
+        zenity_args.push(
+            "--file-filter=Hình nền | *.png *.jpg *.jpeg *.webp *.gif *.mp4 *.MP4 project.json",
+        );
     } else if images_only {
         zenity_args.push("--file-filter=Images | *.png *.jpg *.jpeg *.webp *.gif *.bmp");
     }
@@ -580,7 +585,7 @@ fn pick_files_with_helpers(
         kdialog_args.push(".");
     }
     if images_only && !multi {
-        kdialog_args.push("*.png *.jpg *.jpeg *.webp|Ảnh nền");
+        kdialog_args.push("*.png *.jpg *.jpeg *.webp *.gif *.mp4 *.MP4 project.json|Hình nền");
     } else if images_only {
         kdialog_args.push("*.png *.jpg *.jpeg *.webp *.gif *.bmp|Images");
     }
@@ -745,14 +750,14 @@ pub(super) mod win {
     /// Show `GetOpenFileNameW` and return the chosen paths; logs dialog errors, empty on cancel.
     pub(super) fn open_file_dialog(images_only: bool, multi: bool) -> Vec<PathBuf> {
         let filter_raw = if images_only && !multi {
-            "Ảnh nền (*.png;*.jpg;*.jpeg;*.webp)\0*.png;*.jpg;*.jpeg;*.webp\0"
+            "Hình nền (ảnh, MP4, project.json)\0*.png;*.jpg;*.jpeg;*.webp;*.gif;*.mp4;project.json\0Video MP4\0*.mp4\0Ảnh nền\0*.png;*.jpg;*.jpeg;*.webp;*.gif\0Wallpaper Engine\0project.json\0"
         } else if images_only {
             "Image Files (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp)\0*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp\0All Files (*.*)\0*.*\0"
         } else {
             "All Files (*.*)\0*.*\0Video & Media (*.mp4;*.mov;*.mkv;*.mp3;*.wav)\0*.mp4;*.mov;*.mkv;*.mp3;*.wav\0Documents (*.pdf;*.zip;*.docx;*.xlsx;*.txt)\0*.pdf;*.zip;*.docx;*.xlsx;*.txt\0"
         };
         let title = match (images_only, multi) {
-            (true, false) => "Chọn ảnh nền trên máy",
+            (true, false) => "Chọn ảnh, video MP4 hoặc project.json",
             (true, true) => "Chọn hình ảnh để gửi qua Zalo (có thể chọn nhiều)",
             (false, true) => "Chọn tập tin đính kèm để gửi qua Zalo (có thể chọn nhiều)",
             (false, false) => "Chọn tập tin",
