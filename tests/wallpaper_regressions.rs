@@ -208,10 +208,11 @@ fn local_mp4_loops_with_bounded_frames_and_stops_when_dropped() {
     }
     assert!(changed && repeated);
     let (next_tx, next_rx) = mpsc::channel();
-    let mut replacement = video::start(
+    let mut replacement = video::start_with_decoder(
         file,
         30,
         0,
+        video::Decoder::LowMemory,
         |frame| frame.dimensions(),
         move || {
             let _ = next_tx.send(());

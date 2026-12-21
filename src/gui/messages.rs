@@ -6597,6 +6597,9 @@ pub(super) fn render_chat_bubble(
         ui.vertical(|ui| {
             ui.set_max_width(column_width);
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 2.0);
+            let shadow = theme.wallpaper.as_ref()
+                .filter(|_| !prev_same_sender || flat)
+                .map(|wp| (wp, ui.painter().add(egui::Shape::Noop)));
             let sender_action = if prev_same_sender {
                 None
             } else {
@@ -6668,6 +6671,13 @@ pub(super) fn render_chat_bubble(
                     reaction_action.or(quote_action).or(sender_action).or(card_action)
                 });
             let rect = body.response.rect;
+            if let Some((wallpaper, slot)) = shadow {
+                let mut exposed = ui.min_rect();
+                if !flat {
+                    exposed.max.y = rect.top();
+                }
+                wallpaper.shadow_text(ui.painter(), slot, exposed, pal.is_dark);
+            }
             readable_width = ui.min_rect().width().max(rect.width());
             if check_bubble_double_click_reply(ui, rect, has_interactive_card, vanished) {
                 return Some(BubbleAction::Reply);
@@ -6698,18 +6708,15 @@ pub(super) fn render_chat_bubble(
         })
         .inner
     });
-    // ThemeEngine keeps the same content-sized backdrop and hit area on hover.
+    // Limit wallpaper blur to the hovered message, including its sender line.
     let themed = mods.on(crate::mods::Builtin::ThemeEngine);
     let width = if themed { readable_width.min(column_width) } else { column_width };
     let mut bounds = row.response.rect;
     bounds.set_width(avatar_size + avatar_gap + width);
     let hovered = ui.rect_contains_pointer(bounds);
-    if let Some(wallpaper) = &theme.wallpaper {
-        let plate = bounds.expand2(Vec2::new(7.0, 2.0));
-        ui.painter().set(
-            highlight,
-            wallpaper.message_backdrop(plate, hovered, pal.bg_chat_canvas),
-        );
+    if let Some(wallpaper) = theme.wallpaper.as_ref().filter(|_| hovered) {
+        let area = bounds.expand2(Vec2::new(7.0, 2.0));
+        ui.painter().set(highlight, wallpaper.hover_blur(area, pal.bg_chat_canvas));
     } else if hovered && !themed {
         ui.painter().set(
             highlight,

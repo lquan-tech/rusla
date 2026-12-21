@@ -566,7 +566,7 @@ impl ZaloGuiApp {
         self.egui_ctx.memory_mut(|m| m.surrender_focus(Id::new(CHAT_SEARCH_ID)));
     }
 
-    pub(super) fn open_chat_picker(&mut self, ctx: &egui::Context, folder: Option<(&str, f32)>) {
+    fn open_chat_picker(&mut self, ctx: &egui::Context) {
         if self.chat_dialog_open() || app_lock_ui::setup_open(ctx) {
             return;
         }
@@ -582,25 +582,17 @@ impl ZaloGuiApp {
             self.info_drawer_open = false;
         }
         self.close_chat_picker();
-        self.settings.active_chat_folder = folder.map_or("", |(name, _)| name).to_owned();
-        self.chat_picker = Some(ChatPicker {
-            folder_y: folder.map(|(_, y)| y),
-            cursor: None,
-        });
-        // Take keyboard focus away from the composer even in a small, searchless folder.
+        self.settings.active_chat_folder.clear();
+        self.chat_picker = Some(ChatPicker { cursor: None });
         ctx.memory_mut(|m| m.request_focus(Id::new(CHAT_SEARCH_ID)));
         ctx.request_repaint();
     }
 
-    fn inbox_picker_open(&self) -> bool {
-        self.chat_picker.as_ref().is_some_and(|p| p.folder_y.is_none())
-    }
-
     fn toggle_inbox_picker(&mut self, ctx: &egui::Context) {
-        if self.inbox_picker_open() {
+        if self.chat_picker.is_some() {
             self.close_chat_picker();
         } else {
-            self.open_chat_picker(ctx, None);
+            self.open_chat_picker(ctx);
         }
     }
 
@@ -613,7 +605,7 @@ impl ZaloGuiApp {
         let width = if width < 124.0 { 30.0 } else { width };
         ui.add_space(10.0);
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 23.0), Sense::click());
-        let open = self.inbox_picker_open();
+        let open = self.chat_picker.is_some();
         let fg = if resp.hovered() || open { pal.text_primary } else { pal.text_secondary };
         ui.painter().rect_filled(rect, 7.0, if resp.hovered() { pal.bg_hover } else { pal.bg_input });
         ui.painter().rect_stroke(rect, 7.0, Stroke::new(1.0_f32, if open { pal.primary } else { pal.border }));
@@ -737,10 +729,10 @@ impl ZaloGuiApp {
         // Responsive breakpoints based on live viewport width
         let is_narrow_w = ctx.screen_rect().width() < 620.0;
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::K)) {
-            if self.inbox_picker_open() {
+            if self.chat_picker.is_some() {
                 ctx.memory_mut(|m| m.request_focus(Id::new(CHAT_SEARCH_ID)));
             } else {
-                self.open_chat_picker(ctx, None);
+                self.open_chat_picker(ctx);
             }
         }
         let left_rail_w = if is_narrow_w { 54.0 } else { 70.0 };
@@ -764,14 +756,15 @@ impl ZaloGuiApp {
                     let bottom_h = 134.0;
                     let nav_height = ui.available_height() - bottom_h;
                     let nav_gap = if nav_height < 284.0 { 4.0 } else { 8.0 };
-                    let side = ((nav_height - 6.0 * nav_gap - 6.0) / 5.0)
-                        .clamp(26.0, 46.0)
+                    // Fit four navigation buttons, a folder and its first member even at 480×360.
+                    let side = ((nav_height - 7.0 * nav_gap - 2.0) / 6.0)
+                        .clamp(24.0, 46.0)
                         .min(if is_narrow_w { 40.0 } else { 46.0 });
                     let in_chat = !self.feed_modal_open && !self.contacts_view_open;
                     let is_cloud_selected = in_chat && self.chat_picker.is_none()
                         && self.threads.get(self.selected_thread_index)
                             .is_some_and(|t| crate::chat::is_cloud_thread(t, &self.send2me_id));
-                    let is_msg_nav = self.inbox_picker_open();
+                    let is_msg_nav = self.chat_picker.is_some();
                     let nav1_resp = if let Some(logo) = &self.app_logo_texture {
                         let (rect, resp) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
                         rail_indicator(ui, rect, is_msg_nav, resp.hovered(), pal);
@@ -1102,26 +1095,11 @@ impl ZaloGuiApp {
             return;
         }
         let lang = self.ui_lang();
-        let folder_y = self.chat_picker.as_ref().and_then(|p| p.folder_y);
-        let in_rail_folder = folder_y.is_some();
-        let folder_len = self.active_rail_folder().map_or(0, |f| f.thread_ids.len());
-        if in_rail_folder && folder_len == 0 {
-            self.close_chat_picker();
-            return;
-        }
         let bounds = ctx.available_rect();
         let space = bounds.shrink(10.0);
-        let width = space.width().min(if in_rail_folder { 340.0 } else { 496.0 });
-        let height = space.height().min(if in_rail_folder {
-            62.0 + folder_len.min(6) as f32 * 64.0 + if folder_len > 5 { 42.0 } else { 0.0 }
-        } else {
-            520.0
-        });
-        let pos = if let Some(y) = folder_y {
-            Pos2::new(space.left(), (y - 25.0).min(space.bottom() - height).max(space.top()))
-        } else {
-            Pos2::new(space.center().x - width * 0.5, space.top() + (space.height() - height) * 0.2)
-        };
+        let width = space.width().min(496.0);
+        let height = space.height().min(520.0);
+        let pos = Pos2::new(space.center().x - width * 0.5, space.top() + (space.height() - height) * 0.2);
         let panel = Rect::from_min_size(pos, Vec2::new(width, height));
         let sidebar_stranger_box = crate::chat::summarize_stranger_box(
             &self.threads,
@@ -1142,7 +1120,7 @@ impl ZaloGuiApp {
             .order(egui::Order::Middle)
             .show(ctx, |host| {
                 let backdrop = host.allocate_rect(bounds, Sense::click());
-                host.painter().rect_filled(bounds, 0.0, Color32::from_black_alpha(if in_rail_folder { 52 } else { 88 }));
+                host.painter().rect_filled(bounds, 0.0, Color32::from_black_alpha(88));
                 let mut popup = host.new_child(egui::UiBuilder::new().max_rect(panel));
                 let mut card = egui::Frame::popup(host.style())
                     .inner_margin(Margin::symmetric(0.0, 6.0))
@@ -1162,18 +1140,12 @@ impl ZaloGuiApp {
                     })
                     .show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
-                        if in_rail_folder {
-                            self.render_rail_header(ui, pal);
-                            if folder_len <= 5 {
-                                return;
-                            }
-                        }
                         {
                             let avail_row_w = ui.available_width();
                             let mut active_search_chips: Vec<String> = Vec::new();
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 6.0;
-                                let search_box_w = if in_rail_folder { avail_row_w } else { (avail_row_w - 72.0).max(72.0) };
+                                let search_box_w = (avail_row_w - 72.0).max(72.0);
                                 let has_q = !self.search_query.is_empty();
                                 let (sbox_rect, _) = ui.allocate_exact_size(
                                     Vec2::new(search_box_w, 32.0),
@@ -1208,11 +1180,9 @@ impl ZaloGuiApp {
                                             .id(Id::new(CHAT_SEARCH_ID))
                                             .frame(false)
                                             .clip_text(true)
-                                            .hint_text(RichText::new(if in_rail_folder {
-                                                lang.pick("Tìm trong thư mục", "Search this folder")
-                                            } else {
-                                                lang.pick("Tìm tên, tin nhắn hoặc số điện thoại", "Search names, messages or phone numbers")
-                                            }).color(pal.text_muted))
+                                            .hint_text(RichText::new(lang.pick(
+                                                "Tìm tên, tin nhắn hoặc số điện thoại", "Search names, messages or phone numbers",
+                                            )).color(pal.text_muted))
                                             .desired_width(edit_rect.width()),
                                     )
                                     .on_hover_text(lang.search_conversations_tooltip());
@@ -1313,9 +1283,6 @@ impl ZaloGuiApp {
                                     }
                                 }
 
-                                if in_rail_folder {
-                                    return;
-                                }
                                 // Add Friend / Lookup by Phone Button (`+👤`)
                                 let (add_rect, add_resp) =
                                     ui.allocate_exact_size(Vec2::new(32.0, 32.0), Sense::click());
@@ -1408,9 +1375,6 @@ impl ZaloGuiApp {
 
                             ui.add_space(5.0);
 
-                            if in_rail_folder {
-                                return;
-                            }
                             ui.horizontal_wrapped(|ui| {
                                 let split_enabled = self.settings.split_priority_inbox;
                                 let avail_tab_w = ui.available_width();
@@ -1511,7 +1475,7 @@ impl ZaloGuiApp {
                 let is_phone_like_query = query.chars().filter(char::is_ascii_digit).count() >= 8
                     && query.chars().all(|c| c.is_ascii_digit() || matches!(c, '+' | ' ' | '-' | '.'));
 
-                if is_phone_like_query && !in_rail_folder {
+                if is_phone_like_query {
                     let (_, slot) = ui.allocate_space(Vec2::new(ui.available_width(), 36.0));
                     let rect = slot.shrink2(Vec2::new(8.0, 0.0));
                     let lookup = ui.interact(rect, ui.id().with("lookup_phone"), Sense::click())
@@ -1541,7 +1505,7 @@ impl ZaloGuiApp {
                     }
                 }
 
-                let pin_query_matched = !in_rail_folder && self.check_search_query_matches_hidden_pin(&query);
+                let pin_query_matched = self.check_search_query_matches_hidden_pin(&query);
                 let matches = self.picker_results(&query, pin_query_matched);
                 let filtered_indices = &matches.threads;
                 let msg_hits = &matches.messages;
@@ -1554,7 +1518,7 @@ impl ZaloGuiApp {
                         picker.cursor = (!query.is_empty() && count > 0).then_some(0);
                     }
                     if count > 0 && !self.ime_active
-                        && (in_rail_folder || ui.memory(|m| m.has_focus(Id::new(CHAT_SEARCH_ID))))
+                        && ui.memory(|m| m.has_focus(Id::new(CHAT_SEARCH_ID)))
                     {
                         let (up, down) = ui.input(|i| (i.key_pressed(Key::ArrowUp), i.key_pressed(Key::ArrowDown)));
                         if up || down {
@@ -1566,9 +1530,6 @@ impl ZaloGuiApp {
                             };
                             picker.cursor = Some(next);
                             scroll_to_cursor = true;
-                        }
-                        if in_rail_folder && folder_len <= 5 && picker.cursor.is_some() {
-                            search_enter = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter));
                         }
                     }
                     picker.cursor
@@ -1599,7 +1560,6 @@ impl ZaloGuiApp {
                         ui.add_space(4.0);
                         let row_target_w = (ui.available_width() - 14.0).max(44.0);
                         let show_stranger_box_row = query.is_empty()
-                            && !in_rail_folder
                             && !pin_query_matched
                             && matches!(
                                 self.thread_filter,
@@ -2135,7 +2095,7 @@ impl ZaloGuiApp {
                             }
                         }
 
-                        if count == 0 && !show_stranger_box_row && (!is_phone_like_query || in_rail_folder) {
+                        if count == 0 && !show_stranger_box_row && !is_phone_like_query {
                             let empty = if !query.is_empty() {
                                 lang.pick("Không tìm thấy hội thoại hoặc tin nhắn phù hợp.", "No matching chats or messages.")
                             } else if self.thread_filter == ThreadFilter::Pinned {
@@ -2166,9 +2126,7 @@ impl ZaloGuiApp {
                     self.open_workspace_thread(ctx, idx, pin_query_matched);
                 } else if let Some(act) = pending_ctx_action {
                     self.apply_thread_action(ctx, act);
-                    if !in_rail_folder || folder_len > 5 {
-                        ctx.memory_mut(|m| m.request_focus(Id::new(CHAT_SEARCH_ID)));
-                    }
+                    ctx.memory_mut(|m| m.request_focus(Id::new(CHAT_SEARCH_ID)));
                 }
                 if self.chat_dialog_open() {
                     self.close_chat_picker();
@@ -7783,10 +7741,13 @@ impl ZaloGuiApp {
                                     ui.horizontal(|ui| {
                                         if is_media {
                                             let thumb_tex = thumb_fetch.as_ref().and_then(|(k, _)| {
-                                                self.sticker_textures.get(k).filter(|tex| {
-                                                    let [tw, th] = tex.size();
-                                                    tw > 2 && th > 2
-                                                })
+                                                self.sticker_textures
+                                                    .get(k)
+                                                    .filter(|tex| {
+                                                        let [tw, th] = tex.size();
+                                                        tw > 2 && th > 2
+                                                    })
+                                                    .inspect(|_| mark_texture_used(k))
                                             });
                                             if let Some(tex) = thumb_tex {
                                                 ui.add(
@@ -9446,7 +9407,7 @@ impl ZaloGuiApp {
                                 .color(pal.primary_fg),
                         ).fill(pal.primary).rounding(8.0);
                         if ui.add(find).on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                            self.open_chat_picker(ctx, None);
+                            self.open_chat_picker(ctx);
                         }
                     });
                 }

@@ -283,6 +283,60 @@ impl CompressedTextCache {
     }
 }
 
+pub const INACTIVE_MESSAGES: usize = 80;
+pub const SAVER_MESSAGES: usize = 8;
+pub const TEXTURE_BYTES: u64 = 24 * 1024 * 1024;
+pub const SAVER_TEXTURE_BYTES: u64 = 8 * 1024 * 1024;
+
+/// Only page out a contiguous prefix that can be read back from the same local conversation.
+/// Live messages have no SQLite tag, even while a background save is in flight.
+pub fn trim_stored_history(
+    threads: &mut [crate::chat::Thread],
+    selected: usize,
+    unread: &HashMap<String, usize>,
+    protected: impl Fn(&crate::chat::Thread) -> bool,
+) -> Vec<(String, usize)> {
+    use crate::message_model::DeliveryState;
+
+    let mut trimmed = Vec::new();
+    for (index, thread) in threads.iter_mut().enumerate() {
+        let len = thread.messages.len();
+        if index == selected
+            || len <= SAVER_MESSAGES
+            || thread.unread.has_badge()
+            || thread.unread.has_unread_mentions()
+            || unread.get(&thread.id).is_some_and(|&n| n > 0)
+            || thread.vanish.as_ref().is_some_and(|v| v.enabled())
+            || protected(thread)
+        {
+            continue;
+        }
+        let count = thread.messages[..len - SAVER_MESSAGES]
+            .iter()
+            .take_while(|m| {
+                !m.id.is_empty()
+                    && m.local_row.is_some()
+                    && !m.is_pinned
+                    && !m.is_starred
+                    && m.translation.is_none()
+                    && !matches!(
+                        m.delivery,
+                        DeliveryState::Pending
+                            | DeliveryState::Failed
+                            | DeliveryState::DeliveryUnknown
+                    )
+                    && m.local_row == m.local_row_tag(&thread.id)
+            })
+            .count();
+        if count > 0 {
+            thread.messages.drain(..count);
+            thread.messages.shrink_to_fit();
+            trimmed.push((thread.id.clone(), len));
+        }
+    }
+    trimmed
+}
+
 /// Trim inactive threads to at most `max_inactive_msgs` newest messages in RAM and shrink
 /// their backing vectors. Returns the IDs of trimmed threads so callers can clear
 /// `history_reached_start` and reload older pages from SQLite on demand.

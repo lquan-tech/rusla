@@ -2349,6 +2349,7 @@ impl ZaloGuiApp {
                                             }
 
                                             if let Some(tex) = self.sticker_textures.get(&key) {
+                                                crate::gui::mark_texture_used(&key);
                                                 let [tw, th] = tex.size();
                                                 let tw_f = (tw.max(1)) as f32;
                                                 let th_f = (th.max(1)) as f32;

@@ -781,6 +781,7 @@ pub struct LocalHistoryRequest {
     thread_id: String,
     epoch: u64,
     sequence: u64,
+    limit: usize,
 }
 
 impl LocalHistoryRequest {
@@ -790,6 +791,7 @@ impl LocalHistoryRequest {
             thread_id: thread_id.into(),
             epoch,
             sequence,
+            limit: crate::store::MessageStore::PRELOAD_MSGS,
         }
     }
 
@@ -3307,7 +3309,9 @@ impl ZaloGuiApp {
             sticker_dock_scroll_delta: 0.0,
             sticker_picker_last_rect: None,
             sticker_textures: HashMap::new(),
-            texture_lru: crate::media_resources::ResourceLru::new(24 * 1024 * 1024),
+            texture_lru: crate::media_resources::ResourceLru::new(
+                crate::mem_compact::TEXTURE_BYTES,
+            ),
             last_frame_textures: HashSet::new(),
             loading_stickers: HashSet::new(),
             failed_stickers: HashMap::new(),
@@ -4656,12 +4660,16 @@ impl ZaloGuiApp {
             .threads
             .get(self.selected_thread_index)
             .map(|thread| thread.id.clone());
-        for thread_id in crate::mem_compact::trim_inactive_threads(
-            &mut self.threads,
-            active_tid.as_deref(),
-            80,
-        ) {
-            self.history_reached_start.remove(&thread_id);
+        if self.saving_memory() {
+            self.trim_cached_history();
+        } else {
+            for thread_id in crate::mem_compact::trim_inactive_threads(
+                &mut self.threads,
+                active_tid.as_deref(),
+                crate::mem_compact::INACTIVE_MESSAGES,
+            ) {
+                self.history_reached_start.remove(&thread_id);
+            }
         }
         crate::mem_compact::cap_hash_map(&mut self.link_metadata_cache, 192, None);
         crate::mem_compact::cap_hash_map(&mut self.composer_sticker_cache, 48, None);
@@ -4717,12 +4725,15 @@ impl ZaloGuiApp {
             return;
         }
         self.local_history_sequence = self.local_history_sequence.wrapping_add(1);
-        let request = LocalHistoryRequest::new(
+        let mut request = LocalHistoryRequest::new(
             &self.user_uin,
             &thread.id,
             epoch,
             self.local_history_sequence,
         );
+        if self.mods.reduced_history.contains(&thread.id) {
+            request.limit = crate::mem_compact::INACTIVE_MESSAGES;
+        }
         if worker.send(WorkerCmd::LoadLocalHistory(request.clone())).is_ok() {
             self.local_history_request = Some(request);
             self.local_history_failed = false;
@@ -5898,8 +5909,12 @@ impl ZaloGuiApp {
                         continue;
                     }
                     if let Some(page) = thread {
+                        self.mods.reduced_history.remove(&selected.id);
                         ensure_cjk_font(ctx, thread_texts(std::slice::from_ref(&page)));
                         crate::chat::merge_thread_into(selected, page, true);
+                        if !self.reaction_inbox.is_empty() {
+                            self.reaction_inbox.apply_to(&mut selected.messages);
+                        }
                     } else {
                         self.local_history_failed = true;
                         self.show_toast(
@@ -6470,6 +6485,9 @@ impl ZaloGuiApp {
                         }
                         self.refresh_vanish_watch();
                         if !is_history_delivery && !startup_summaries {
+                            if self.saving_memory() {
+                                self.trim_cached_history();
+                            }
                             self.persist_threads_async();
                         }
                         // Script on_message/on_keyword: gate rẻ theo DB rồi chạy trên RAM snapshot.
@@ -6524,6 +6542,7 @@ impl ZaloGuiApp {
                     self.status_msg = format!("⚠️ {reason} — đang thử lại…");
                 }
                 GuiEvent::LocalDataWiped => {
+                    self.mods.reduced_history.clear();
                     self.clear_map_cache_and_viewer();
                     self.reset_backup_ui();
                     self.phone_sync_progress = 0.0;
@@ -9660,6 +9679,12 @@ impl ZaloGuiApp {
             self.texture_lru.touch(k);
         }
         self.last_frame_textures = touched;
+        if self.texture_lru.used() > crate::mem_compact::SAVER_TEXTURE_BYTES
+            && self.sticker_textures.len() > self.last_frame_textures.len()
+            && self.saving_memory()
+        {
+            self.shrink_idle_textures(crate::mem_compact::SAVER_TEXTURE_BYTES);
+        }
     }
 }
 

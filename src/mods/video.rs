@@ -176,6 +176,14 @@ async fn read_frame(input: &mut (impl AsyncRead + Unpin)) -> Option<RgbImage> {
 
 pub type Frames<T> = mpsc::Receiver<Result<T, String>>;
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Decoder {
+    #[default]
+    Auto,
+    /// Skip D3D11 device and surface allocations, using the bounded software decoder.
+    LowMemory,
+}
+
 enum End {
     Closed,
     NoFrames,
@@ -226,6 +234,7 @@ fn run<T>(
     path: &Path,
     fps: u8,
     blur: u8,
+    decoder: Decoder,
     tx: &mpsc::Sender<Result<T, String>>,
     convert: &impl Fn(RgbImage) -> T,
     wake: &impl Fn(),
@@ -242,7 +251,7 @@ fn run<T>(
             acquired = DECODER.acquire() => acquired.map_err(|_| INVALID)?,
         };
         let period = Duration::from_secs_f64(1.0 / f64::from(fps));
-        let mut hardware = cfg!(windows);
+        let mut hardware = cfg!(windows) && decoder == Decoder::Auto;
         while !tx.is_closed() {
             let mut child = command(&exe, path, fps, blur, hardware)
                 .spawn()
@@ -274,12 +283,23 @@ pub fn start<T: Send + 'static>(
     convert: impl Fn(RgbImage) -> T + Send + 'static,
     wake: impl Fn() + Send + 'static,
 ) -> Result<Frames<T>, String> {
+    start_with_decoder(path, fps, blur, Decoder::Auto, convert, wake)
+}
+
+pub fn start_with_decoder<T: Send + 'static>(
+    path: PathBuf,
+    fps: u8,
+    blur: u8,
+    decoder: Decoder,
+    convert: impl Fn(RgbImage) -> T + Send + 'static,
+    wake: impl Fn() + Send + 'static,
+) -> Result<Frames<T>, String> {
     let (tx, rx) = mpsc::channel(1);
     let fps = if fps == 30 { 30 } else { 24 };
     std::thread::Builder::new()
         .name("rusla-video-wallpaper".into())
         .spawn(move || {
-            if let Err(reason) = run(&path, fps, blur, &tx, &convert, &wake) {
+            if let Err(reason) = run(&path, fps, blur, decoder, &tx, &convert, &wake) {
                 if tx.blocking_send(Err(reason)).is_ok() {
                     wake();
                 }

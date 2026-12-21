@@ -89,7 +89,7 @@ pub fn trace_ws_payload(cmd: u16, sub_cmd: u8, payload: &Value) {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ReactionSummary {
     pub emoji: String,

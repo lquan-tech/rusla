@@ -12333,7 +12333,11 @@ impl ZaloGuiApp {
                                 ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
                             let rendered_thumb = photo_tkey
                                 .as_ref()
-                                .and_then(|k| self.sticker_textures.get(k))
+                                .and_then(|k| {
+                                    self.sticker_textures
+                                        .get(k)
+                                        .inspect(|_| mark_texture_used(k))
+                                })
                                 .is_some_and(|tex| {
                                     ui.painter().image(
                                         tex.id(),
@@ -14190,7 +14194,11 @@ impl ZaloGuiApp {
         let active_tex = viewer
             .thumb_key
             .as_ref()
-            .and_then(|k| self.sticker_textures.get(k))
+            .and_then(|k| {
+                self.sticker_textures
+                    .get(k)
+                    .inspect(|_| mark_texture_used(k))
+            })
             .cloned();
 
         let max_stage_w = (stage_area_rect.width() - 48.0).max(160.0);
@@ -14669,6 +14677,7 @@ impl ZaloGuiApp {
                             };
                             if let Some(tkey) = thumb_key.as_deref() {
                                 if let Some(tex) = self.sticker_textures.get(tkey) {
+                                    crate::gui::mark_texture_used(tkey);
                                     ui.add(
                                         egui::Image::new(tex)
                                             .fit_to_exact_size(Vec2::new(48.0, 48.0))

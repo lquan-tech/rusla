@@ -5242,10 +5242,7 @@ pub(super) fn spawn_session_worker(session: Session, gui_tx: GuiTx, egui_ctx: eg
                                                 ..Default::default()
                                             };
                                             store
-                                                .hydrate_thread_page(
-                                                    &mut thread,
-                                                    crate::store::MessageStore::PRELOAD_MSGS,
-                                                )
+                                                .hydrate_thread_page(&mut thread, req_clone.limit)
                                                 .ok()
                                                 .map(|_| thread)
                                         });

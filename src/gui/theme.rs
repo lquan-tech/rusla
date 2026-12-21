@@ -1024,6 +1024,7 @@ pub mod lucide {
     pub const BELL: &str = "\u{e059}";
     pub const PAINTBRUSH: &str = "\u{e2e7}";
     pub const SLIDERS: &str = "\u{e29a}";
+    pub const MEMORY_STICK: &str = "\u{e445}";
     pub const FOLDER_OPEN: &str = "\u{e247}";
     pub const CHEVRON_LEFT: &str = "\u{e06e}";
     pub const CHEVRON_RIGHT: &str = "\u{e06f}";

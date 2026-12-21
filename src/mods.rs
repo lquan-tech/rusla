@@ -33,11 +33,13 @@ pub enum Builtin {
     CharacterCounter,
     CleanLinks,
     CopyQuote,
+    MemorySaver,
 }
 
 impl Builtin {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::QuickCommands,
+        Self::MemorySaver,
         Self::PersonalNotes,
         Self::StreamerMode,
         Self::ThemeEngine,
@@ -58,6 +60,7 @@ impl Builtin {
             Self::CharacterCounter => "native:character-counter",
             Self::CleanLinks => "native:clean-links",
             Self::CopyQuote => "native:copy-quote",
+            Self::MemorySaver => "native:memory-saver",
         }
     }
 }

@@ -1,4 +1,4 @@
-# Rusla Mods · v0.3.3
+# Rusla Mods
 
 Sau khi đăng nhập, mở **Cài đặt → Rusla Mods**. Tất cả plugin đều tắt mặc định. Mỗi tài khoản có danh sách plugin, trạng thái bật/tắt và cấu hình riêng trên máy.
 
@@ -8,12 +8,13 @@ Sau khi đăng nhập, mở **Cài đặt → Rusla Mods**. Tất cả plugin đ
 2. Bấm **Cài plugin** rồi bật công tắc trên thẻ **Viết hoa** trong mục **Tự tạo**.
 3. Trong một cuộc trò chuyện, gõ `/hoa hẹn gặp lại` rồi nhấn `Enter` hoặc bấm **Điền**. Ô soạn tin sẽ hiện `HẸN GẶP LẠI`. Bạn có thể sửa, xóa hoặc nhấn gửi lần nữa. Nếu đang dùng chế độ gửi bằng `Ctrl+Enter`, hãy dùng tổ hợp đó thay cho `Enter`.
 
-## Tám plugin tích hợp
+## Chín plugin tích hợp
 
-Chọn **Mới** để xem QuickCommands và ThemeEngine. Bấm công tắc để dùng ngay, hoặc chọn **Tùy chỉnh → Lưu và bật**. Quay lại danh sách khi chưa lưu sẽ bỏ các chỉnh sửa.
+Chọn **Mới** để xem Tiết kiệm RAM, QuickCommands và ThemeEngine. Bấm công tắc để dùng ngay. Với plugin có nút **Tùy chỉnh**, bạn cũng có thể chọn **Lưu và bật**. Quay lại danh sách khi chưa lưu sẽ bỏ các chỉnh sửa.
 
 | Plugin | Cách dùng |
 | --- | --- |
+| **[Tiết kiệm RAM](#tiết-kiệm-ram)** | Giữ ít tin cũ và ảnh trong bộ nhớ, đóng trình phát video nền khi thu nhỏ. Bấm **Xem bộ nhớ** để xem và dọn bộ đệm. |
 | **QuickCommands** | [Đính kèm ảnh đại diện, tính toán, chia tiền và điền mẫu câu](#lệnh-nhanh). Gõ `/` trong ô soạn để xem gợi ý. |
 | **ThemeEngine** | [Đặt ảnh, video MP4 hoặc nền từ Wallpaper Engine](#ảnh-nền-riêng), chọn một trong 6 bảng màu hoặc phối màu riêng. Xem trước **Tối** và **Sáng**, chỉnh độ đậm nền, màu tin gửi đi và [chia sẻ giao diện](#chia-sẻ-giao-diện). |
 | **BetterTimestamps** | Hiện giờ gửi đến từng giây theo múi giờ trên máy. Có thể thêm ngày tháng cạnh tên người gửi và luôn hiện giờ ở các tin liên tiếp. Ô hẹp chỉ hiện giờ để dành chỗ cho tên. |
@@ -26,6 +27,16 @@ Chọn **Mới** để xem QuickCommands và ThemeEngine. Bấm công tắc đ�
 Tắt plugin vẫn giữ cấu hình. **Theo hội thoại** mở ghi chú cho cuộc trò chuyện đang xem.
 
 **Ví dụ CleanLinks:** `https://example.org/?id=42&utm_source=chat#lich` trở thành `https://example.org/?id=42#lich`. Plugin bỏ `utm_*`; bạn có thể tắt việc lọc thêm mã lượt nhấp như `fbclid`, `gclid` và mã chia sẻ `si` trên YouTube, Spotify. Những URL chứa tham số như `sig`, `X-Amz-Signature` hoặc `token` được giữ nguyên. Rusla tạm dừng xem trước liên kết khi có thể làm sạch bản nháp. Nếu bạn bấm gửi trực tiếp, nội dung vẫn như bạn đã gõ.
+
+### Tiết kiệm RAM
+
+Mở **Cài đặt → Rusla Mods → Mới → Tiết kiệm RAM**. Bật công tắc để tự thu gọn bộ đệm, hoặc chọn **Xem bộ nhớ → Bật và dọn ngay**. Khi đã bật, bạn có thể quay lại đây và bấm **Dọn ngay**.
+
+- **Tin nhắn:** Rusla ưu tiên giữ 8 tin gần nhất của mỗi hội thoại đã đọc thay vì tối đa 80. Plugin chỉ bỏ bản trong RAM của tin đã có trên máy. Hội thoại đang xem, tin chưa đọc và bản nháp được giữ nguyên. Khi mở lại hội thoại, Rusla đọc thêm từ lịch sử trên máy.
+- **Ảnh và tài liệu:** mức bộ đệm ảnh và nhãn dán giảm từ 24 xuống 8 MiB. Ảnh đang hiển thị được ưu tiên nên có thể vượt mức này. **Dọn ngay** và thao tác thu nhỏ cửa sổ giải phóng ảnh không dùng và bản xem trước tài liệu đã đóng. Các số liệu trong **Xem bộ nhớ** chỉ tính bộ đệm, kể cả bộ nhớ đồ họa, không phải tổng RAM của ứng dụng.
+- **Video nền:** trên Windows, plugin dùng CPU để giải mã MP4, tránh cấp phát bộ nhớ cho bộ giải mã đồ họa. Máy có thể dùng thêm CPU, nhất là khi phát video độ phân giải cao. Khi thu nhỏ hoặc ẩn Rusla xuống khay hệ thống, plugin đóng trình phát. Mở lại cửa sổ sẽ phát từ đầu. Tắt plugin để dùng lại chế độ tăng tốc phần cứng và tạm dừng thông thường.
+
+Việc dọn bộ đệm không xóa tin nhắn hay tệp trên máy. Một số ảnh có thể mất thêm thời gian để hiện lại.
 
 ### Lệnh nhanh
 
@@ -53,6 +64,8 @@ Mở **Cài đặt → Rusla Mods → ThemeEngine → Tùy chỉnh**, hoặc **C
 - **Dự án trên máy:** bấm **Chọn tệp…** và mở `project.json` trong thư mục nền. Với Scene (`.pkg`) hoặc Web, Rusla chỉ dùng ảnh xem trước tĩnh nếu có.
 
 Chọn **Toàn khung chat** hoặc **Chỉ vùng tin nhắn**. **Lấp đầy** cắt phần thừa, **Vừa ảnh** giữ trọn khung hình. Chỉnh **Độ rõ** và **Làm mờ** rồi bấm **Lưu và bật** hoặc **Lưu thay đổi**. Để xóa nền, chọn **Bỏ nền** rồi lưu.
+
+Tên người gửi và nội dung tin nhắn hiện trực tiếp trên hình nền. Rê chuột lên tin nhắn để làm mờ nhẹ phần hình nền phía sau. Tùy chọn **Tô nền tin nhắn của tôi** chỉ thêm màu phía sau nội dung bạn gửi.
 
 Chỉ bạn thấy nền trên máy này. Rusla lưu lựa chọn riêng theo tài khoản, không tải tệp lên Zalo và không đưa tệp, đường dẫn hay thiết lập đồng bộ vào `.ruslatheme`. Nếu di chuyển hoặc xóa tệp, bấm **Đổi tệp…** để chọn lại.
 

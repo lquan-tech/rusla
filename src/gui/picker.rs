@@ -1,4 +1,4 @@
-//! Shared results for the global conversation picker and the rail folder popup.
+//! Search results for the global conversation picker.
 
 use super::{fold_vn_search, matches_vn_query, Thread, ZaloGuiApp};
 use crate::chat::{self, InboxTabFilter};
@@ -10,8 +10,6 @@ use std::time::{Duration, Instant};
 const MESSAGE_LIMIT: usize = 25;
 
 pub(super) struct ChatPicker {
-    /// Only folders are anchored next to a shortcut.
-    pub folder_y: Option<f32>,
     pub cursor: Option<usize>,
 }
 
@@ -134,7 +132,6 @@ impl ZaloGuiApp {
         let folded = fold_vn_search(query);
         let show_empty = !query.is_empty()
             || self.settings.show_all_contacts
-            || self.active_rail_folder().is_some()
             || matches!(
                 self.thread_filter,
                 ThreadFilter::Pinned | ThreadFilter::Other

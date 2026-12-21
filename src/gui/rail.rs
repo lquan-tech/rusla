@@ -1,6 +1,7 @@
 //! Conversation shortcuts and local drag-and-drop folders.
 
 use super::folders::Shortcut;
+use super::thread_menu::ThreadCtxAction;
 use super::workspace::{fit_text_to_width, rail_indicator};
 use super::*;
 
@@ -18,6 +19,20 @@ pub(super) enum DropTarget<'a> {
 pub(super) enum RailDrop {
     Group(String, String),
     Add(String, String),
+}
+
+enum RailAction {
+    Open(usize),
+    Manage(usize),
+    Drop(RailDrop),
+    Menu(ThreadCtxAction),
+}
+
+fn visible_rows(ui: &egui::Ui, top: f32, step: f32, count: usize) -> std::ops::Range<usize> {
+    let clip = ui.clip_rect();
+    let first = ((clip.top() - top) / step).floor() as usize;
+    let end = ((clip.bottom() - top) / step).ceil() as usize;
+    first..end.min(count)
 }
 
 impl ZaloGuiApp {
@@ -59,67 +74,6 @@ impl ZaloGuiApp {
         }
         self.thread_list_cache = None;
         self.settings.save();
-    }
-
-    pub(super) fn render_rail_header(&mut self, ui: &mut egui::Ui, pal: &ThemePalette) {
-        let width = ui.available_width();
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::hover());
-        let (manage, exit) = rect.split_left_right_at_x(rect.right() - 24.0);
-        let edit = ui.interact(manage, ui.id().with("manage_folder"), Sense::click());
-        let close = ui.interact(exit, ui.id().with("exit_folder"), Sense::click());
-        let name = &self.settings.active_chat_folder;
-        draw_lucide_icon(
-            ui.painter(),
-            rect.left_center() + Vec2::new(13.0, 0.0),
-            lucide::FOLDER_OPEN,
-            17.0,
-            pal.primary_hover,
-        );
-        let font = FontId::new(14.0, font_family_semibold());
-        ui.painter().text(
-            rect.left_center() + Vec2::new(30.0, 0.0),
-            egui::Align2::LEFT_CENTER,
-            fit_text_to_width(ui, name, &font, manage.width() - 62.0),
-            font,
-            pal.text_primary,
-        );
-        draw_lucide_icon(
-            ui.painter(),
-            manage.right_center() - Vec2::new(16.0, 0.0),
-            lucide::SETTINGS,
-            15.0,
-            if edit.hovered() {
-                pal.primary_hover
-            } else {
-                pal.text_secondary
-            },
-        );
-        draw_lucide_icon(
-            ui.painter(),
-            exit.center(),
-            lucide::X,
-            15.0,
-            if close.hovered() {
-                pal.text_primary
-            } else {
-                pal.text_secondary
-            },
-        );
-        if edit
-            .on_hover_cursor(CursorIcon::PointingHand)
-            .on_hover_text(format!("Quản lý “{name}”"))
-            .clicked()
-        {
-            self.close_chat_picker();
-            self.folder_modal_open = true;
-        }
-        if close
-            .on_hover_cursor(CursorIcon::PointingHand)
-            .on_hover_text("Đóng thư mục (Esc)")
-            .clicked()
-        {
-            self.close_chat_picker();
-        }
     }
 
     pub(super) fn shortcut_drag(
@@ -239,180 +193,248 @@ impl ZaloGuiApp {
         let (line, _) = ui.allocate_exact_size(Vec2::new(30.0, 2.0), Sense::hover());
         ui.painter().rect_filled(line, 1.0, pal.border);
         ui.add_space(gap);
-        let height = (ui.available_height() - bottom_h - 4.0).max(0.0);
-        let mut clicked = None;
-        let mut open_folder = None;
-        let mut pending_drop = None;
-        let mut pending_action = None;
-        let in_chat = !self.feed_modal_open && !self.contacts_view_open;
-        let show_selection = in_chat && self.chat_picker.is_none();
-        let show_hints = !ui.input(|i| i.pointer.any_down() || i.pointer.any_released());
+        let height = (ui.available_height() - bottom_h).max(0.0);
+        let step = side + gap;
+        let mut action = None;
         ui.spacing_mut().scroll.floating = true;
         let scroll_id = Id::new(("conversation_rail", &self.user_uin));
         let mut scroll = egui::ScrollArea::vertical()
             .id_salt(scroll_id)
             .drag_to_scroll(false)
+            .animated(self.settings.animations_enabled)
             .min_scrolled_height(0.0)
             .max_height(height)
             .auto_shrink([false, false]);
         if ui.data_mut(|d| d.remove_temp::<bool>(scroll_id)).is_some() {
             scroll = scroll.vertical_scroll_offset(0.0);
         }
-        scroll.show_rows(ui, side + gap, items.len(), |ui, rows| {
+        scroll.show_viewport(ui, |ui, viewport| {
+            // Align scrolling and painting to the same edges, without egui's extra clip margin.
+            ui.shrink_clip_rect(viewport.translate(ui.max_rect().min.to_vec2()));
             scroll_while_dragging(ui);
-            for row in rows {
-                let item = &items[row];
-                let (id, sense) = match item {
-                    Shortcut::Chat(i) => {
-                        let t = &self.threads[*i];
-                        let sense = if t.is_group {
-                            Sense::click()
-                        } else {
-                            Sense::click_and_drag()
-                        };
-                        (ui.make_persistent_id(("chat", &t.id)), sense)
-                    }
-                    Shortcut::Folder { index, .. } => (
-                        ui.make_persistent_id(("folder", &self.settings.chat_folders[*index].name)),
-                        Sense::click(),
-                    ),
+            let origin = ui.max_rect().center_top();
+            let tile = |top| {
+                Rect::from_center_size(Pos2::new(origin.x, top + step * 0.5), Vec2::splat(side))
+            };
+            let mut top = origin.y;
+            // Folders precede the fixed-height chat list. Only paint visible avatars,
+            // even while the height of several folders is changing.
+            let split = items.partition_point(|item| matches!(item, Shortcut::Folder { .. }));
+            let (folders, chats) = items.split_at(split);
+            for folder in folders {
+                let Shortcut::Folder { index, members } = folder else {
+                    continue;
                 };
-                let (_, slot) = ui.allocate_space(Vec2::new(side, side + gap));
-                let rect = Rect::from_center_size(slot.center(), Vec2::splat(side));
-                if !ui.is_rect_visible(rect) {
+                let rect = tile(top);
+                let f = &mut self.settings.chat_folders[*index];
+                let id = scroll_id.with(("folder", &f.name));
+                let full_height = members.len() as f32 * step;
+                let header = ui.is_rect_visible(rect).then(|| {
+                    ui.interact(rect, id, Sense::click())
+                        .on_hover_cursor(CursorIcon::PointingHand)
+                });
+                let toggled = header.as_ref().is_some_and(egui::Response::clicked);
+                if toggled {
+                    f.expanded = !f.expanded;
+                    if f.expanded {
+                        let mut target = rect;
+                        target.min.y = top;
+                        target.max.y = top + (step + full_height).min(viewport.height());
+                        ui.scroll_to_rect(target, None);
+                    }
+                }
+                let expanded = f.expanded;
+                if toggled && self.chat_picker.is_some() {
+                    self.close_chat_picker();
+                }
+                let t = self.anim_bool(ui.ctx(), id, expanded, 0.20);
+                let slide = if self.settings.animations_enabled {
+                    t * t * (3.0 - 2.0 * t)
+                } else {
+                    f32::from(expanded)
+                };
+                let reveal = full_height * slide;
+                let start = top + step;
+                top = start + reveal;
+                let mut stack = rect;
+                stack.max.y += reveal;
+                if !ui.is_rect_visible(stack) {
                     continue;
                 }
-                let resp = ui
-                    .interact(rect, id, sense)
-                    .on_hover_cursor(CursorIcon::PointingHand);
-                match item {
-                    Shortcut::Chat(i) => {
-                        let t = &self.threads[*i];
-                        let selected = show_selection && self.selected_thread_index == *i;
-                        let unread = self.unread_counts.get(&t.id).copied().unwrap_or(0);
-                        rail_indicator(ui, rect, selected, unread > 0 || resp.hovered(), pal);
-                        let radius = side * 0.45;
-                        paint_user_avatar(
-                            ui.painter(),
-                            rect.center(),
-                            radius,
-                            &t.name,
-                            t.is_group,
-                            t.avatar.as_deref(),
-                            &self.sticker_textures,
-                            &mut self.loading_stickers,
-                        );
-                        if selected || resp.hovered() {
-                            ui.painter().circle_stroke(
-                                rect.center(),
-                                radius + 1.5,
-                                Stroke::new(2.0_f32, pal.primary_hover),
-                            );
-                        }
-                        let dot = rect.center() + Vec2::splat(radius * 0.72);
-                        if unread > 0 {
-                            paint_badge(ui, pal, rect, unread);
-                        } else if t.is_group {
-                            ui.painter().circle_filled(dot, 7.5, pal.bg_app);
-                            ui.painter().text(
-                                dot,
-                                egui::Align2::CENTER_CENTER,
-                                "#",
-                                FontId::new(11.0, font_family_semibold()),
-                                pal.text_secondary,
-                            );
-                        } else if self
-                            .user_online_map
-                            .get(&t.id)
-                            .is_some_and(|(online, _)| *online)
-                        {
-                            ui.painter().circle_filled(dot, 6.5, pal.bg_app);
-                            ui.painter().circle_filled(dot, 4.5, pal.accent_online);
-                        }
-                        if !t.is_group {
-                            if let Some(drop) =
-                                self.shortcut_drag(ui, &resp, DropTarget::Person(t), pal)
-                            {
-                                pending_drop = Some(drop);
-                            }
-                        }
-                        if resp.clicked() {
-                            clicked = Some(*i);
-                        }
-                        if let Some(action) = self.thread_context_menu(&resp, *i, pal) {
-                            pending_action = Some(action);
-                        }
-                        if resp.hovered() && show_hints && !resp.context_menu_opened() {
-                            let detail = if t.is_group {
-                                "Nhóm Zalo"
-                            } else {
-                                "Kéo lên một người hoặc thư mục để gộp"
-                            };
-                            rail_hint(ui, rect, pal, &t.name, detail);
-                        }
-                    }
-                    Shortcut::Folder { index, members } => {
-                        let expanded = self.chat_picker.is_some()
-                            && self.settings.chat_folders[*index].name
-                                == self.settings.active_chat_folder;
-                        let active = expanded
-                            || (show_selection && members.contains(&self.selected_thread_index));
-                        let unread: usize = members
+                if reveal > 0.0 {
+                    ui.painter().rect_filled(
+                        stack.expand(2.0),
+                        side * 0.38,
+                        pal.primary.gamma_multiply(0.15 * slide),
+                    );
+                }
+                if let Some(resp) = header {
+                    let selected = !expanded
+                        && self.rail_has_selection()
+                        && members.contains(&self.selected_thread_index);
+                    let unread = if expanded {
+                        0
+                    } else {
+                        members
                             .iter()
                             .filter_map(|i| self.unread_counts.get(&self.threads[*i].id))
-                            .sum();
-                        rail_indicator(ui, rect, active, unread > 0 || resp.hovered(), pal);
-                        self.paint_folder_tile(ui, pal, rect, members, active || resp.hovered());
-                        paint_badge(ui, pal, rect, unread);
-                        let f = &self.settings.chat_folders[*index];
-                        if let Some(drop) =
-                            self.shortcut_drag(ui, &resp, DropTarget::Folder(f), pal)
-                        {
-                            pending_drop = Some(drop);
-                        }
-                        if resp.clicked() || resp.secondary_clicked() {
-                            open_folder = Some((
-                                f.name.clone(),
-                                rect.center().y,
-                                expanded,
-                                resp.secondary_clicked(),
-                            ));
-                        }
-                        if resp.hovered() && show_hints && !expanded {
-                            let title = format!("{} · {} người", f.name, members.len());
-                            rail_hint(
-                                ui,
-                                rect,
-                                pal,
-                                &title,
-                                "Nhấp chuột phải để đổi tên hoặc tách người",
-                            );
-                        }
+                            .sum()
+                    };
+                    rail_indicator(ui, rect, selected, unread > 0 || resp.hovered(), pal);
+                    self.paint_folder_tile(
+                        ui,
+                        pal,
+                        rect,
+                        members,
+                        expanded,
+                        selected || resp.hovered(),
+                    );
+                    paint_badge(ui, pal, rect, unread);
+                    let f = &self.settings.chat_folders[*index];
+                    if let Some(drop) = self.shortcut_drag(ui, &resp, DropTarget::Folder(f), pal) {
+                        action = Some(RailAction::Drop(drop));
+                    } else if resp.secondary_clicked() {
+                        action = Some(RailAction::Manage(*index));
+                    } else if !expanded && reveal == 0.0 && show_hint(ui, &resp) {
+                        let title = format!("{} · {} người", f.name, members.len());
+                        rail_hint(ui, rect, pal, &title, "Bấm để mở · Nhấp phải để quản lý");
                     }
+                }
+                if reveal <= 0.0 {
+                    continue;
+                }
+                let mut clip = ui.clip_rect();
+                clip.min.y = clip.min.y.max(start);
+                clip.max.y = clip.max.y.min(top);
+                let mut group = ui.new_child(egui::UiBuilder::new().id_salt(id));
+                group.set_clip_rect(clip);
+                let first = start - step * 0.4 * (1.0 - slide);
+                for row in visible_rows(&group, first, step, members.len()) {
+                    let rect = tile(first + row as f32 * step);
+                    if let Some(event) =
+                        self.rail_chat(&group, pal, rect, members[row], Some(*index))
+                    {
+                        action = Some(event);
+                    }
+                }
+            }
+            ui.set_height(top - origin.y + chats.len() as f32 * step);
+            for row in visible_rows(ui, top, step, chats.len()) {
+                let Shortcut::Chat(i) = chats[row] else {
+                    continue;
+                };
+                let rect = tile(top + row as f32 * step);
+                if let Some(event) = self.rail_chat(ui, pal, rect, i, None) {
+                    action = Some(event);
                 }
             }
         });
-        if let Some(drop) = pending_drop {
-            self.handle_rail_drop(ui.ctx(), drop);
-        } else if let Some((name, y, expanded, manage)) = open_folder {
-            if manage {
+        match action? {
+            RailAction::Open(i) => return Some(i),
+            RailAction::Drop(drop) => self.handle_rail_drop(ui.ctx(), drop),
+            RailAction::Manage(index) => {
                 self.close_chat_picker();
                 self.contacts_view_open = false;
                 self.feed_modal_open = false;
-                self.settings.active_chat_folder = name;
+                self.settings.active_chat_folder = self.settings.chat_folders[index].name.clone();
                 self.folder_modal_open = true;
-            } else if expanded {
-                self.close_chat_picker();
-            } else {
-                self.open_chat_picker(ui.ctx(), Some((&name, y)));
             }
-        } else if let Some(action) = pending_action {
-            self.close_chat_picker();
-            self.contacts_view_open = false;
-            self.feed_modal_open = false;
-            self.apply_thread_action(ui.ctx(), action);
+            RailAction::Menu(action) => {
+                self.close_chat_picker();
+                self.contacts_view_open = false;
+                self.feed_modal_open = false;
+                self.apply_thread_action(ui.ctx(), action);
+            }
         }
-        clicked
+        None
+    }
+
+    fn rail_has_selection(&self) -> bool {
+        !self.feed_modal_open && !self.contacts_view_open && self.chat_picker.is_none()
+    }
+
+    fn rail_chat(
+        &mut self,
+        ui: &egui::Ui,
+        pal: &ThemePalette,
+        rect: Rect,
+        i: usize,
+        folder: Option<usize>,
+    ) -> Option<RailAction> {
+        if !ui.is_rect_visible(rect) {
+            return None;
+        }
+        let t = &self.threads[i];
+        let sense = if t.is_group {
+            Sense::click()
+        } else {
+            Sense::click_and_drag()
+        };
+        let id = ui.make_persistent_id(("chat", t.is_group, &t.id));
+        let resp = ui
+            .interact(rect, id, sense)
+            .on_hover_cursor(CursorIcon::PointingHand);
+        let selected = self.rail_has_selection() && self.selected_thread_index == i;
+        let unread = self.unread_counts.get(&t.id).copied().unwrap_or(0);
+        rail_indicator(ui, rect, selected, unread > 0 || resp.hovered(), pal);
+        let radius = rect.width() * if folder.is_some() { 0.39 } else { 0.45 };
+        paint_user_avatar(
+            ui.painter(),
+            rect.center(),
+            radius,
+            &t.name,
+            t.is_group,
+            t.avatar.as_deref(),
+            &self.sticker_textures,
+            &mut self.loading_stickers,
+        );
+        if selected || resp.hovered() {
+            ui.painter().circle_stroke(
+                rect.center(),
+                radius + 1.5,
+                Stroke::new(2.0_f32, pal.primary_hover),
+            );
+        }
+        let dot = rect.center() + Vec2::splat(radius * 0.72);
+        if unread > 0 {
+            paint_badge(ui, pal, rect, unread);
+        } else if t.is_group {
+            ui.painter().circle_filled(dot, 7.5, pal.bg_app);
+            ui.painter().text(
+                dot,
+                egui::Align2::CENTER_CENTER,
+                "#",
+                FontId::new(11.0, font_family_semibold()),
+                pal.text_secondary,
+            );
+        } else if self
+            .user_online_map
+            .get(&t.id)
+            .is_some_and(|(online, _)| *online)
+        {
+            ui.painter().circle_filled(dot, 6.5, pal.bg_app);
+            ui.painter().circle_filled(dot, 4.5, pal.accent_online);
+        }
+        if !t.is_group {
+            if let Some(drop) = self.shortcut_drag(ui, &resp, DropTarget::Person(t), pal) {
+                return Some(RailAction::Drop(drop));
+            }
+        }
+        if resp.clicked() {
+            return Some(RailAction::Open(i));
+        }
+        let action = self.thread_context_menu(&resp, i, pal);
+        if show_hint(ui, &resp) && !resp.context_menu_opened() {
+            let detail = if let Some(index) = folder {
+                self.settings.chat_folders[index].name.as_str()
+            } else if t.is_group {
+                "Nhóm Zalo"
+            } else {
+                "Kéo lên một người hoặc thư mục để gộp"
+            };
+            rail_hint(ui, rect, pal, &t.name, detail);
+        }
+        action.map(RailAction::Menu)
     }
 
     fn paint_folder_tile(
@@ -421,16 +443,17 @@ impl ZaloGuiApp {
         pal: &ThemePalette,
         rect: Rect,
         members: &[usize],
+        expanded: bool,
         active: bool,
     ) {
         let side = rect.width();
-        let (fill, fg) = if active {
+        let (fill, fg) = if active || expanded {
             (pal.primary, pal.primary_fg)
         } else {
             (pal.bg_selected, pal.primary_hover)
         };
         ui.painter().rect_filled(rect, side * 0.30, fill);
-        if side < 36.0 {
+        if expanded || side < 36.0 {
             draw_lucide_icon(
                 ui.painter(),
                 rect.center(),
@@ -473,6 +496,10 @@ impl ZaloGuiApp {
             );
         }
     }
+}
+
+fn show_hint(ui: &egui::Ui, resp: &egui::Response) -> bool {
+    resp.hovered() && !ui.input(|i| i.pointer.any_down() || i.pointer.any_released())
 }
 
 /// Paint beside the shortcut without putting an interactive tooltip layer over a drop target.

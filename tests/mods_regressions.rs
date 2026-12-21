@@ -48,8 +48,11 @@ fn upgrading_a_030_profile_preserves_prior_choices_and_isolates_theme_and_tools(
     assert_eq!(a.command("/ok", true), Some(Command::Template("Đã nhận!")));
     assert_eq!(a.notes["u:17"], "riêng");
     assert_eq!(a.tools, Profile::default().tools);
-    a.enabled
-        .extend([Builtin::ThemeEngine, Builtin::CharacterCounter]);
+    a.enabled.extend([
+        Builtin::ThemeEngine,
+        Builtin::CharacterCounter,
+        Builtin::MemorySaver,
+    ]);
     a.tools.theme = Theme::PRESETS[1].1;
     a.tools.counter = CounterUnit::Words;
     a.tools.warn_at = 150;
@@ -71,6 +74,8 @@ fn upgrading_a_030_profile_preserves_prior_choices_and_isolates_theme_and_tools(
     assert!(account("222").background.file.is_none());
     assert!(account("111").on(Builtin::ThemeEngine));
     assert!(!account("222").on(Builtin::ThemeEngine));
+    assert!(account("111").on(Builtin::MemorySaver));
+    assert!(!account("222").on(Builtin::MemorySaver));
     assert_eq!(account("222").tools, Profile::default().tools);
 }
 

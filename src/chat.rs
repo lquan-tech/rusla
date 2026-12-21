@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use crate::session::{obj, Session};
 
 /// Single sub-article or list item inside an OA or MiniApp rich card.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct OaCardItem {
     #[serde(default)]
     pub is_header: bool,
@@ -23,7 +23,7 @@ pub struct OaCardItem {
 }
 
 /// Action chip or CTA button on an OA, MiniApp, ZInstant, or ECard message.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct OaCardButton {
     #[serde(default)]
     pub label: String,
@@ -35,7 +35,7 @@ pub struct OaCardButton {
 
 /// Structured rich card payload for OA (`chat.list.action`), ZInstant/MiniApp
 /// (`chat.webcontent`, `chat.webcontent.v2`), ECard (`chat.ecard`), and banner OA notices.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct OaRichCard {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub card_type: String,
@@ -220,6 +220,9 @@ pub struct ChatMessage {
     /// Bản dịch hiển thị dưới tin gốc (session-only, không persist).
     #[serde(skip)]
     pub translation: Option<String>,
+    /// In-memory provenance for paging unchanged SQLite rows out of inactive conversations.
+    #[serde(skip)]
+    pub local_row: Option<std::num::NonZeroU64>,
     /// Tin đã qua sửa (recall + gửi lại). Lịch sử các bản cũ nằm ở SQLite
     /// bảng `message_edits`; RAM chỉ giữ cờ để vẽ nhãn "(đã sửa)".
     #[serde(default)]
@@ -263,6 +266,52 @@ impl ChatMessage {
 
     pub(crate) fn storage_message_id(&self) -> &str {
         self.backup_local_id.as_deref().unwrap_or(&self.id)
+    }
+
+    pub(crate) fn local_row_tag(&self, thread_id: &str) -> Option<std::num::NonZeroU64> {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hash = DefaultHasher::new();
+        (
+            thread_id,
+            self.storage_message_id(),
+            &self.id,
+            &self.client_message_id,
+            self.ts,
+            self.is_outgoing,
+            &self.sender,
+            std::mem::discriminant(&self.kind),
+            &self.text,
+            self.edited,
+            self.is_pinned,
+            self.is_starred,
+        )
+            .hash(&mut hash);
+        (
+            &self.reply_to_id,
+            &self.reply_to_sender,
+            &self.reply_to_text,
+            &self.reply_to_thumb,
+            &self.reactions,
+            &self.reaction_summaries,
+            &self.resolved_mention_uids,
+            &self.oa_card,
+            &self.history_source,
+        )
+            .hash(&mut hash);
+        (
+            self.sticker_id,
+            &self.link_url,
+            &self.link_title,
+            &self.link_desc,
+            &self.link_thumb,
+            &self.link_src,
+            &self.photo_original_url,
+            &self.backup_media_ref,
+            self.media_size,
+            &self.media_group,
+        )
+            .hash(&mut hash);
+        std::num::NonZeroU64::new(hash.finish())
     }
 
     pub(crate) fn is_restored(&self) -> bool {
@@ -1792,6 +1841,7 @@ pub fn merge_thread_into(
         if let Some(idx) = found {
             let existing_msg = &mut target.messages[idx];
             identities.remove(existing_msg, idx);
+            existing_msg.local_row = msg.local_row;
             existing_msg.merge_reaction_metadata(&msg);
             merge_delivery_state(&mut existing_msg.delivery, msg.delivery);
             merge_reply_metadata(existing_msg, &msg);
@@ -3014,7 +3064,7 @@ pub async fn send_attachment(
 ///
 /// Field names follow zca-js `sendMessage.ts` (Zalo Web); see
 /// `re-notes/38_photo_album_group_layout.md`. Every photo of one album shares `id`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct MediaGroupLayout {
     /// Shared album identifier; zca-js uses the send-time Unix milliseconds.
     pub id: String,

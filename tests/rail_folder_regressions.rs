@@ -91,12 +91,16 @@ fn moving_between_folders_releases_the_last_person_and_preserves_legacy_tabs() {
     .unwrap();
     let mut folders = vec![tab.clone()];
     let first = group_people(&mut folders, "a", "b").unwrap();
+    folders[0].expanded = true;
     assert_ne!(first, tab.name);
     let second = group_people(&mut folders, "c", "d").unwrap();
+    assert!(!rail_folder_for(&folders, "c").unwrap().expanded);
     assert!(set_membership(&mut folders, &first, "c", true));
     assert!(rail_folder_for(&folders, "d").is_none());
     assert!(!folders.iter().any(|f| f.name == second));
-    assert_eq!(rail_folder_for(&folders, "c").unwrap().name, first);
+    let destination = rail_folder_for(&folders, "c").unwrap();
+    assert_eq!(destination.name, first);
+    assert!(destination.expanded);
     assert!(set_membership(&mut folders, &first, "c", false));
     assert!(set_membership(&mut folders, &first, "b", false));
     assert_eq!(folders, [tab]);
@@ -143,6 +147,7 @@ fn personal_folders_and_selected_view_round_trip_per_account() {
     let mut folders = Vec::new();
     group_people(&mut folders, "a", "b").unwrap();
     folders[0].name = "Bạn thân".into();
+    folders[0].expanded = true;
     let initial = json!({"chat_folders": folders, "active_chat_folder": "Bạn thân"}).to_string();
     let a = switch_account_settings_json(&initial, None, "111000111", 1_795_977_678).unwrap();
     let b =
@@ -154,5 +159,11 @@ fn personal_folders_and_selected_view_round_trip_per_account() {
         switch_account_settings_json(&b, Some("222000222"), "111000111", 1_795_977_678).unwrap();
     let restored: Value = serde_json::from_str(&a).unwrap();
     assert_eq!(restored["chat_folders"], json!(folders));
+    let reopened: Vec<ChatFolder> =
+        serde_json::from_value(restored["chat_folders"].clone()).unwrap();
+    assert!(
+        !reopened[0].expanded,
+        "Reopening the app should start with folders collapsed"
+    );
     assert_eq!(restored["active_chat_folder"], "Bạn thân");
 }

@@ -237,23 +237,32 @@ fn preview_chat(ui: &mut egui::Ui, pal: &ThemePalette, bg: &wallpaper::Editor) {
             color,
         );
     };
-    if let Some(wallpaper) = wallpaper {
-        let plate = Rect::from_min_max(at(46.0, 6.0), at(190.0, 48.0));
-        painter.add(wallpaper.message_backdrop(
-            plate,
-            ui.rect_contains_pointer(plate),
-            pal.bg_chat_canvas,
-        ));
+    let incoming = Rect::from_min_max(at(46.0, 6.0), at(190.0, 48.0));
+    let outgoing = Rect::from_min_max(at(46.0, 51.0), at(175.0, 75.0));
+    if let Some(wallpaper) = &wallpaper {
+        for bounds in [incoming, outgoing] {
+            if ui.rect_contains_pointer(bounds) {
+                painter.add(wallpaper.hover_blur(bounds, pal.bg_chat_canvas));
+            }
+        }
     }
+    let shadow = wallpaper.map(|wp| (wp, painter.add(egui::Shape::Noop)));
     label(51.0, 18.0, "Mai Chi", pal.primary_hover);
     label(104.0, 18.0, "09:15", pal.text_muted);
     label(51.0, 37.0, "Hẹn bạn lúc 10 giờ nhé!", pal.bubble_in_text);
-    painter.rect_filled(
-        Rect::from_min_max(at(46.0, 51.0), at(175.0, 75.0)),
-        7.0,
-        pal.bubble_out_bg,
-    );
+    let bubbles = pal.bubble_out_bg != pal.bg_chat_canvas;
+    if bubbles {
+        painter.rect_filled(outgoing, 7.0, pal.bubble_out_bg);
+    }
     label(51.0, 63.0, "Được, hẹn gặp bạn!", pal.bubble_out_text);
+    if let Some((wallpaper, slot)) = shadow {
+        let exposed = if bubbles {
+            incoming
+        } else {
+            incoming.union(outgoing)
+        };
+        wallpaper.shadow_text(&painter, slot, exposed, pal.is_dark);
+    }
     let right = rect.width() - 10.0;
     painter.rect_filled(
         Rect::from_min_max(at(46.0, 82.0), at(right, 108.0)),

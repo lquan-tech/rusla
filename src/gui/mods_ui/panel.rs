@@ -248,6 +248,11 @@ fn builtin_info(kind: Builtin) -> (&'static str, &'static str, &'static str) {
             "Gõ /avatar, /math, /chia hoặc điền nhanh mẫu câu của bạn.",
             lucide::MESSAGE_SQUARE,
         ),
+        Builtin::MemorySaver => (
+            "Tiết kiệm RAM",
+            "Thu gọn bộ nhớ đệm ảnh và tin nhắn cũ. Tắt trình phát video nền khi thu nhỏ.",
+            lucide::MEMORY_STICK,
+        ),
         Builtin::PersonalNotes => (
             "PersonalNotes",
             "Ghi chú riêng trên máy cho từng người hoặc nhóm.",
@@ -287,7 +292,10 @@ fn builtin_info(kind: Builtin) -> (&'static str, &'static str, &'static str) {
 }
 
 fn is_new_tool(kind: Builtin) -> bool {
-    matches!(kind, Builtin::QuickCommands | Builtin::ThemeEngine)
+    matches!(
+        kind,
+        Builtin::QuickCommands | Builtin::ThemeEngine | Builtin::MemorySaver
+    )
 }
 
 fn has_tool_options(kind: Builtin) -> bool {
@@ -383,7 +391,9 @@ impl Card<'_> {
             }
             Some(Builtin::CharacterCounter) => pal.warning,
             Some(Builtin::StreamerMode) => pal.danger_text,
-            Some(Builtin::PersonalNotes | Builtin::CleanLinks) => pal.accent_online,
+            Some(Builtin::PersonalNotes | Builtin::CleanLinks | Builtin::MemorySaver) => {
+                pal.accent_online
+            }
             Some(Builtin::BetterTimestamps) => pal.link_text,
             _ => pal.primary_hover,
         };
@@ -468,6 +478,7 @@ impl Card<'_> {
                         let label = match b {
                             Builtin::PersonalNotes => "Theo hội thoại",
                             Builtin::StreamerMode => "Cách dùng",
+                            Builtin::MemorySaver => "Xem bộ nhớ",
                             _ => "Tùy chỉnh",
                         };
                         if ui
@@ -801,10 +812,8 @@ impl ZaloGuiApp {
                     return;
                 }
                 Action::Toggle(b, active) => {
-                    if b == Builtin::ThemeEngine {
-                        self.theme_dirty = true;
-                        ui.ctx().request_repaint();
-                    }
+                    self.theme_dirty |= b == Builtin::ThemeEngine;
+                    ui.ctx().request_repaint();
                     if active {
                         self.mods.profile.enabled.insert(b);
                     } else {
@@ -872,6 +881,89 @@ impl ZaloGuiApp {
             }
             self.save_mods();
         });
+    }
+
+    fn render_memory_saver(&mut self, ui: &mut egui::Ui, pal: &ThemePalette) {
+        use crate::mem_compact::{SAVER_MESSAGES, SAVER_TEXTURE_BYTES};
+
+        let active = self.mods.profile.on(Builtin::MemorySaver);
+        let counters = |app: &Self| {
+            let messages = app
+                .threads
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != app.selected_thread_index)
+                .map(|(_, t)| t.messages.len())
+                .sum::<usize>();
+            let images = app.texture_lru.used() + app.doc_preview_thumbs.used_bytes() as u64;
+            let docs = app.doc_previews.used_bytes() + app.doc_preview_blobs.used_bytes();
+            (messages, images, docs as u64)
+        };
+        let (messages, images, docs) = counters(self);
+        let mib = |bytes: u64| bytes as f64 / (1024.0 * 1024.0);
+        egui::Frame::none()
+            .fill(pal.bg_elevated)
+            .stroke(Stroke::new(1.0_f32, pal.border))
+            .rounding(10.0)
+            .inner_margin(Margin::same(12.0))
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong("Bộ nhớ đệm hiện tại");
+                    if active {
+                        ui.colored_label(pal.accent_online, "• Đang bật");
+                    }
+                });
+                egui::Grid::new("memory_caches")
+                    .spacing(Vec2::new(18.0, 5.0))
+                    .max_col_width((ui.available_width() - 112.0).max(90.0))
+                    .show(ui, |ui| {
+                        for (label, value) in [
+                            ("Hội thoại khác", format!("{messages} tin")),
+                            ("Ảnh và nhãn dán", format!("{:.1} MiB", mib(images))),
+                            ("Xem trước tài liệu", format!("{:.1} MiB", mib(docs))),
+                        ] {
+                            ui.label(label);
+                            ui.colored_label(pal.primary_hover, value);
+                            ui.end_row();
+                        }
+                    });
+                ui.small("Số liệu gồm cả bộ nhớ đồ họa, không phải tổng RAM của Rusla.");
+            });
+        ui.add_space(3.0);
+        ui.label(format!(
+            "Với hội thoại đã đọc, Rusla giữ {SAVER_MESSAGES} tin gần nhất và tải lại tin cũ từ máy khi bạn mở chat. Hội thoại đang xem và bản nháp được giữ nguyên."
+        ));
+        ui.label(format!(
+            "Bộ đệm ảnh có thể vượt mức {:.0} MiB để giữ ảnh đang hiển thị.",
+            mib(SAVER_TEXTURE_BYTES)
+        ));
+        ui.label("Video nền dùng ít RAM hơn nhưng có thể tốn thêm CPU. Khi thu nhỏ, Rusla đóng trình phát. Mở lại cửa sổ sẽ phát từ đầu.");
+        ui.add_space(3.0);
+        let label = if active {
+            "Dọn ngay"
+        } else {
+            "Bật và dọn ngay"
+        };
+        if primary(ui, label, pal) {
+            if !active {
+                self.mods.profile.enabled.insert(Builtin::MemorySaver);
+                self.save_mods();
+            }
+            self.clear_idle_caches();
+            let (kept, kept_images, kept_docs) = counters(self);
+            let bytes = images + docs - kept_images - kept_docs;
+            self.mods.panel.info(if kept == messages && bytes == 0 {
+                "Không có bộ nhớ đệm nào cần dọn thêm.".to_owned()
+            } else {
+                format!(
+                    "Đã dọn {} tin đã lưu và {:.1} MiB ảnh, tài liệu khỏi bộ đệm.",
+                    messages - kept,
+                    mib(bytes)
+                )
+            });
+            ui.ctx().request_repaint();
+        }
     }
 
     fn render_mod_editor(&mut self, ui: &mut egui::Ui, pal: &ThemePalette) {
@@ -993,6 +1085,8 @@ impl ZaloGuiApp {
                             Err(reason) => self.mods.panel.error(reason),
                         }
                     }
+                } else if *kind == Builtin::MemorySaver {
+                    self.render_memory_saver(ui, pal);
                 } else if *kind == Builtin::StreamerMode {
                     ui.label("Nhấn Ctrl + Shift + S để che hoặc hiện lại cửa sổ Rusla. Khi đang che, tin đến vẫn được tính là chưa đọc và plugin tự tạo tạm dừng.");
                     if primary(ui, "Che ngay", pal) {

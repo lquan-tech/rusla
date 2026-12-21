@@ -4241,6 +4241,7 @@ impl MessageStore {
                 )? {
                     cm.backup_media_ref = Some(format!("backup-media:{}", cm.id));
                 }
+                cm.local_row = cm.local_row_tag(&t.id);
                 if let Some(existing) = t.messages.iter_mut().find(|existing| {
                     let can_match_by_content = can_hydrate_match_by_content(existing, &cm);
                     let match_cli = (!cm.client_message_id.is_empty()
@@ -4299,6 +4300,7 @@ impl MessageStore {
                     }
                     let exact_storage_id = !cm.id.is_empty() && existing.storage_message_id() == cm.id;
                     if exact_storage_id {
+                        existing.local_row = cm.local_row;
                         if existing.wire_ref == Default::default() {
                             existing.wire_ref = cm.wire_ref.clone();
                         }

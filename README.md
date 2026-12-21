@@ -13,8 +13,8 @@
 
 - **Chuyển hội thoại:** bấm ảnh đại diện trên thanh trái để mở ngay. Nhấp phải để ghim hoặc tắt thông báo. Ảnh của bạn ở cuối thanh mở menu tài khoản.
 - **Tìm kiếm:** nhấn `Ctrl+K`, bấm **Tìm hội thoại** trên thanh tiêu đề hoặc bấm logo Rusla. Gõ tên, nội dung tin nhắn hoặc số điện thoại. Dùng `↑` / `↓` và `Enter` để chọn, `Esc` để đóng.
-- **Gom cuộc trò chuyện:** kéo ảnh đại diện của một người lên người khác, rồi kéo thêm người vào thư mục. Bấm thư mục để chọn người, nhấp phải để đổi tên hoặc tách người. Thư mục chỉ lưu trên máy, không tạo nhóm Zalo.
-- **[Rusla Mods](docs/RUSLA_MODS.md):** mở **Cài đặt → Rusla Mods** để chọn trong 8 plugin tích hợp theo tài khoản hoặc tự viết plugin Rhai. Chọn **Mới** để thử [ảnh nền, MP4 và Wallpaper Engine](docs/RUSLA_MODS.md#ảnh-nền-riêng) trong ThemeEngine và các lệnh `/avatar`, `/math`, `/chia` của QuickCommands.
+- **Gom cuộc trò chuyện:** kéo ảnh đại diện của một người lên người khác, rồi kéo thêm người vào thư mục. Bấm thư mục để mở hoặc thu gọn các ảnh đại diện ngay trên thanh trái. Nhấp phải để đổi tên hoặc tách người. Thư mục chỉ lưu trên máy, không tạo nhóm Zalo.
+- **[Rusla Mods](docs/RUSLA_MODS.md):** mở **Cài đặt → Rusla Mods** để chọn trong 9 plugin tích hợp theo tài khoản hoặc tự viết plugin Rhai. Chọn **Mới** để thử [Tiết kiệm RAM](docs/RUSLA_MODS.md#tiết-kiệm-ram), [ảnh nền, MP4 và Wallpaper Engine](docs/RUSLA_MODS.md#ảnh-nền-riêng) trong ThemeEngine và các lệnh `/avatar`, `/math`, `/chia` của QuickCommands.
 - **Cập nhật:** Rusla kiểm tra [lquan-tech/rusla](https://github.com/lquan-tech/rusla/releases) khi mở và mỗi 30 phút. Chọn **Cài Rusla** khi có thông báo hoặc vào **Cài đặt → Cập nhật** để kiểm tra ngay. Ứng dụng xác minh SHA-256 trước khi thay tệp và khởi động lại.
 - **Chuyển từ bản cũ:** nếu nguồn cập nhật vẫn là ctdozlite, chọn **Thoát hoàn toàn** ở khay hệ thống rồi thay tệp chạy bằng `Rusla.exe` mới một lần.
 

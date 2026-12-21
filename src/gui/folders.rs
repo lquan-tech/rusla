@@ -15,6 +15,9 @@ pub struct ChatFolder {
     pub thread_ids: Vec<String>,
     /// Rail folders contain explicit personal shortcuts. Older rule-based tabs can overlap.
     pub on_rail: bool,
+    /// Keep the disclosure state with the folder across renames and inbox reorders.
+    #[serde(skip)]
+    pub expanded: bool,
 }
 
 impl ChatFolder {

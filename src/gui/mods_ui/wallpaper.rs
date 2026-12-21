@@ -30,6 +30,7 @@ struct Player {
 #[derive(Default)]
 pub(super) struct Playback {
     player: Option<Player>,
+    decoder: video::Decoder,
     watcher: Option<wallpaper_engine::Watcher>,
     latest: Option<Result<wallpaper_engine::Source, String>>,
 }
@@ -99,12 +100,12 @@ impl Wallpaper {
         };
     }
 
-    fn sync(&mut self, ctx: &egui::Context, settings: &Background, player: &mut Option<Player>) {
+    fn sync(&mut self, ctx: &egui::Context, settings: &Background, playback: &mut Playback) {
         if settings.is_video() {
-            self.sync_video(ctx, settings, player);
+            self.sync_video(ctx, settings, playback);
             return;
         }
-        *player = None;
+        playback.player = None;
         let Some(path) = &settings.file else {
             if self.source.is_some() {
                 *self = Self::default();
@@ -161,12 +162,8 @@ impl Wallpaper {
         }
     }
 
-    fn sync_video(
-        &mut self,
-        ctx: &egui::Context,
-        settings: &Background,
-        player: &mut Option<Player>,
-    ) {
+    fn sync_video(&mut self, ctx: &egui::Context, settings: &Background, playback: &mut Playback) {
+        let player = &mut playback.player;
         let Some(path) = &settings.file else { return };
         if !self.source.as_ref().is_some_and(|s| s.matches(settings)) {
             self.begin(path.clone(), settings);
@@ -181,10 +178,11 @@ impl Wallpaper {
                 return;
             };
             let wake = ctx.clone();
-            match video::start(
+            match video::start_with_decoder(
                 source.path.clone(),
                 source.fps,
                 source.blur,
+                playback.decoder,
                 |image| {
                     egui::ColorImage::from_rgb(
                         [image.width() as usize, image.height() as usize],
@@ -253,7 +251,7 @@ impl Wallpaper {
     }
 }
 
-/// Screen-to-image mapping shared by the wallpaper and message backdrops for one frame.
+/// Screen-to-image mapping shared by the wallpaper and its hover blur.
 pub(in crate::gui) struct WallpaperFrame {
     texture: egui::TextureId,
     screen_to_uv: RectTransform,
@@ -261,23 +259,54 @@ pub(in crate::gui) struct WallpaperFrame {
 }
 
 impl WallpaperFrame {
-    pub(in crate::gui) fn message_backdrop(
+    /// Reuse the visible text layout for a one-pixel shadow. Skip decorated runs
+    /// so selections, code backgrounds and underlines are never drawn twice.
+    pub(in crate::gui) fn shadow_text(
         &self,
-        plate: Rect,
-        hovered: bool,
-        canvas: Color32,
-    ) -> egui::Shape {
-        let glass = egui::Shape::rect_filled(plate, 8.0, canvas.gamma_multiply(GLASS_OPACITY));
-        if !hovered {
-            return glass;
+        painter: &egui::Painter,
+        slot: egui::layers::ShapeIdx,
+        bounds: Rect,
+        dark: bool,
+    ) {
+        let clip = painter.clip_rect().intersect(*self.screen_to_uv.from());
+        let visible = clip.intersect(bounds);
+        if !visible.is_positive() {
+            return;
         }
-        let patch = plate.intersect(*self.screen_to_uv.from()).shrink(1.0);
+        let offset = Vec2::new(0.0, 1.0 / painter.ctx().pixels_per_point());
+        let color = if dark { Color32::BLACK } else { Color32::WHITE };
+        let color = color.gamma_multiply(0.7 * f32::from(self.tint.a()) / 255.0);
+        painter.ctx().graphics_mut(|layers| {
+            let list = layers.entry(painter.layer_id());
+            let mut shadows = Vec::new();
+            for entry in list.all_entries().skip(slot.0 + 1) {
+                let egui::Shape::Text(text) = &entry.shape else {
+                    continue;
+                };
+                if !visible.intersects(text.visual_bounding_rect())
+                    || entry.clip_rect != painter.clip_rect()
+                    || text.galley.rows.iter().any(|row| {
+                        row.visuals.glyph_vertex_range.len() != row.visuals.mesh.vertices.len()
+                    })
+                {
+                    continue;
+                }
+                shadows.push(egui::Shape::galley_with_override_text_color(
+                    text.pos + offset,
+                    text.galley.clone(),
+                    color,
+                ));
+            }
+            list.set(slot, clip, egui::Shape::Vec(shadows));
+        });
+    }
+
+    pub(in crate::gui) fn hover_blur(&self, bounds: Rect, canvas: Color32) -> egui::Shape {
+        let patch = bounds.intersect(*self.screen_to_uv.from()).shrink(1.0);
         if patch.size().min_elem() < 1.0 {
-            return glass;
+            return egui::Shape::Noop;
         }
 
-        // Sample the same screen-space crop as the wallpaper, before drawing the
-        // glass. Blending on top of the glass would amplify 8-bit dithering.
         let uv = self.screen_to_uv.transform_rect(patch);
         let delta = self.screen_to_uv.scale() * 1.5;
         let offsets = [
@@ -290,23 +319,17 @@ impl WallpaperFrame {
         // Account for the opacity of later layers in source-over blending.
         let opacity = f32::from(self.tint.a()) / 255.0;
         let base = canvas.gamma_multiply((1.0 - opacity) / (2.0 - opacity));
-        let samples = offsets
-            .into_iter()
-            .zip([3.0, 2.0, 1.0, 0.0])
-            .map(|(offset, later)| {
-                let tint = self.tint.gamma_multiply(1.0 / (8.0 - later * opacity));
-                egui::Shape::Rect(RectShape {
-                    fill_texture_id: self.texture,
-                    uv: uv.translate(offset),
-                    ..RectShape::filled(patch, 8.0, tint)
-                })
-            })
-            .collect();
-        egui::Shape::Vec(vec![
-            egui::Shape::rect_filled(patch, 8.0, base),
-            egui::Shape::Vec(samples),
-            glass,
-        ])
+        let mut samples = Vec::with_capacity(5);
+        samples.push(egui::Shape::rect_filled(patch, 8.0, base));
+        for (offset, later) in offsets.into_iter().zip([3.0, 2.0, 1.0, 0.0]) {
+            let tint = self.tint.gamma_multiply(1.0 / (8.0 - later * opacity));
+            samples.push(egui::Shape::Rect(RectShape {
+                fill_texture_id: self.texture,
+                uv: uv.translate(offset),
+                ..RectShape::filled(patch, 8.0, tint)
+            }));
+        }
+        egui::Shape::Vec(samples)
     }
 }
 
@@ -324,6 +347,16 @@ impl ModsUi {
         if !active && editor.is_none() {
             self.playback = Playback::default();
             return;
+        }
+        let saving = self.profile.on(Builtin::MemorySaver);
+        let decoder = if cfg!(windows) && saving {
+            video::Decoder::LowMemory
+        } else {
+            video::Decoder::Auto
+        };
+        if self.playback.decoder != decoder || (saving && !visible) {
+            self.playback.player = None;
+            self.playback.decoder = decoder;
         }
         if !visible {
             self.playback.stop_watching();
@@ -344,7 +377,7 @@ impl ModsUi {
                 }
                 editor
                     .preview
-                    .sync(ctx, &editor.settings, &mut self.playback.player);
+                    .sync(ctx, &editor.settings, &mut self.playback);
             }
             return;
         }
@@ -359,8 +392,7 @@ impl ModsUi {
             {
                 return;
             }
-            self.wallpaper
-                .sync(ctx, settings, &mut self.playback.player);
+            self.wallpaper.sync(ctx, settings, &mut self.playback);
         }
     }
 

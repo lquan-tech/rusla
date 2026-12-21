@@ -5,6 +5,18 @@ Xem thêm quy ước tại [ADR 0003 — Chính sách Changelog & Release Notes]
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-21
+
+### Đã thêm
+
+- **Tiết kiệm RAM:** Plugin tùy chọn trong **Cài đặt → Rusla Mods**, mặc định tắt và lưu riêng theo tài khoản. Thu gọn bộ đệm tin nhắn và ảnh, đọc lại lịch sử từ máy khi mở hội thoại. Chọn **Xem bộ nhớ → Bật và dọn ngay** để dùng thử.
+- **Video nền:** Khi bật Tiết kiệm RAM trên Windows, Rusla chuyển sang giải mã MP4 bằng CPU và đóng trình phát khi thu nhỏ. Video phát lại từ đầu khi mở cửa sổ.
+
+### Đã thay đổi
+
+- **Khung chat:** Bỏ lớp nền tối bao quanh ảnh đại diện, tên và từng tin nhắn khi dùng hình nền. Rê chuột vẫn làm mờ nhẹ phần hình nền phía sau tin nhắn.
+- **Thư mục:** Bấm để các ảnh đại diện trượt xuống ngay trên thanh bên trái. Bấm lại để thu gọn, nhấp phải để đổi tên hoặc tách người.
+
 ## [0.3.3] - 2026-12-20
 
 ### Đã thêm

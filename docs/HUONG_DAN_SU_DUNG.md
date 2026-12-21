@@ -54,7 +54,7 @@ Trên macOS và Linux, mở app từ menu ứng dụng hay từ terminal ở b�
 
 ### 2.2. Nhắn tin & Gợi ý Sticker tự động
 - **Thanh trái:** bấm ảnh đại diện để mở trò chuyện cá nhân hoặc nhóm. Nhấp phải để ghim, đánh dấu đã đọc hoặc tắt thông báo. Bấm ảnh của bạn ở cuối thanh để quản lý tài khoản.
-- **Thư mục cá nhân:** kéo ảnh đại diện của một người lên người khác để gom chung. Bấm thư mục để chọn người trong bảng nhỏ bên cạnh; nhấp phải vào thư mục để đổi tên hoặc tách người. Mỗi cuộc trò chuyện vẫn độc lập.
+- **Thư mục cá nhân:** kéo ảnh đại diện của một người lên người khác để gom chung. Bấm thư mục để các ảnh đại diện trượt xuống ngay bên dưới, rồi chọn người để trò chuyện. Bấm lại thư mục để thu gọn. Nhấp phải vào thư mục để đổi tên hoặc tách người.
 - **Tìm hội thoại:** nhấn `Ctrl+K` (macOS: `⌘ K`), bấm logo Rusla hoặc bấm **Tìm hội thoại** trên thanh tiêu đề. Tìm theo tên, tin nhắn (hỗ trợ tiếng Việt không dấu) hoặc số điện thoại. Có thể lọc theo *Cá nhân*, *Nhóm*, *Đã ghim*, *Người lạ* và *Ưu tiên* / *Khác* khi bật chia hộp thư. Dùng `↑` / `↓` rồi `Enter` để mở kết quả. Bấm ra ngoài hoặc nhấn `Esc` để đóng.
 - **Gợi ý nhãn dán khi đang gõ:**
   - Khi nhập từ khóa hoặc cụm từ ngắn trong ô chat (`xin chào`, `cảm ơn`, `ok`, `haha`, `buồn`, `khóc`, `nhớ`, `cố lên`, `mệt quá`, `đi chơi`, `trà sữa`...), ứng dụng tự động truy vấn API sticker của Zalo và hiển thị dải gợi ý phía trên khung soạn thảo.
@@ -81,8 +81,9 @@ Trên macOS và Linux, mở app từ menu ứng dụng hay từ terminal ở b�
 
 ### 2.5. Rusla Mods (từ v0.3.0)
 
-Mở **Cài đặt → Rusla Mods** sau khi đăng nhập. Chọn **Mới** để tìm QuickCommands và ThemeEngine, rồi chọn **Tùy chỉnh → Lưu và bật** cho tài khoản hiện tại.
+Mở **Cài đặt → Rusla Mods** sau khi đăng nhập. Chọn **Mới** để tìm Tiết kiệm RAM, QuickCommands và ThemeEngine. Bật công tắc trên thẻ để dùng cho tài khoản hiện tại.
 
+- **[Tiết kiệm RAM](RUSLA_MODS.md#tiết-kiệm-ram):** tự thu gọn bộ nhớ đệm của các hội thoại đã đọc. Chọn **Xem bộ nhớ → Dọn ngay** để giải phóng thêm ảnh và tài liệu xem trước. Khi thu nhỏ Rusla, video nền sẽ dừng và phát lại từ đầu khi bạn mở cửa sổ.
 - **QuickCommands:** gõ `/chao` để điền mẫu câu, `/avatar` để đính kèm ảnh của bạn, `/avatar @tên` để chọn người trong hội thoại, `/math 12*3` để tính hoặc `/chia 350000 3` để chia tiền. Nhấn phím gửi một lần để xem lại, lần nữa để gửi.
 - **ThemeEngine:** [chọn ảnh, video MP4 hoặc nền từ Wallpaper Engine](RUSLA_MODS.md#ảnh-nền-riêng), căn hình, chỉnh độ mờ và phối màu. Video dùng FFmpeg, phát lặp không tiếng và tự tạm dừng khi thu nhỏ Rusla.
 - **PersonalNotes:** nhấp phải vào ảnh đại diện để ghi chú riêng. **StreamerMode:** nhấn `Ctrl+Shift+S` để che hoặc hiện lại trò chuyện.

@@ -1,6 +1,7 @@
 //! Desktop adapter for Rusla Mods. All script callbacks run outside the UI thread.
 
 pub(super) mod avatar;
+mod memory;
 mod panel;
 mod tools;
 mod wallpaper;
@@ -25,6 +26,8 @@ pub(super) struct ModsUi {
     avatar_job: Option<avatar::Job>,
     wallpaper: wallpaper::Wallpaper,
     playback: wallpaper::Playback,
+    saver_hidden: Option<bool>,
+    pub(super) reduced_history: HashSet<String>,
     counter: Option<(Id, crate::mods::TextCount)>,
     cleanable: Option<(Id, bool)>,
     command_finished: bool,
@@ -299,6 +302,10 @@ impl ZaloGuiApp {
         self.mods.command_finished = false;
         self.receive_mod_editor_result(ctx);
         self.receive_avatar(ctx);
+        let visible = !self.is_parked_in_windows_tray()
+            && ctx.input(|i| i.viewport().minimized != Some(true))
+            && ctx.screen_rect().size().min_elem() >= 64.0;
+        self.update_memory_saver(!visible || self.app_locked || self.mods.streaming());
         if self.mods.account.is_empty()
             || self.app_locked
             || self.account_switch_in_flight
@@ -308,9 +315,6 @@ impl ZaloGuiApp {
             self.mods.wallpaper = wallpaper::Wallpaper::default();
             self.mods.playback = wallpaper::Playback::default();
         } else {
-            let visible = !self.is_parked_in_windows_tray()
-                && ctx.input(|i| i.viewport().minimized != Some(true))
-                && ctx.screen_rect().size().min_elem() >= 64.0;
             let editing = self.settings_modal_open && self.settings_tab == SettingsTab::Mods;
             self.mods.sync_wallpapers(ctx, visible, editing);
         }
